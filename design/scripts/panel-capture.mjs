@@ -63,6 +63,9 @@ window.__audit = (function () {
     // quote scales with it too but sits OUTSIDE #chatMessages, so a chatMessages-
     // only override wouldn't reach it.
     document.documentElement.style.setProperty('--chat-text', '1');
+    // The empty state borrows the Settings model control; hand it back before
+    // the wipe, or it is detached with the transcript.
+    if (window.__gaffer && window.__gaffer.restoreModelSlot) window.__gaffer.restoreModelSlot();
     chat().innerHTML = '';
     document.getElementById('updateBanner').classList.remove('visible');
     document.getElementById('dropOverlay').classList.remove('visible');
@@ -108,6 +111,13 @@ window.__audit = (function () {
   }
   var states = {
     'empty': function () { reset(); },
+    // New-chat empty state (Figma 824:23927) with the frame's four tiles.
+    'empty-state': function () {
+      reset();
+      if (window.__gaffer && window.__gaffer.showEmptyState) {
+        window.__gaffer.showEmptyState(['clean-up-comp', 'loading-spinner', 'lego-brick', 'confetti']);
+      }
+    },
     'conversation': function () {
       reset();
       bubble('user', 'Add a wiggle to the selected layer with 4 rotations per second');
@@ -320,7 +330,8 @@ window.__audit = (function () {
   function interactiveTargets() {
     reset();
     document.getElementById('updateBanner').classList.add('visible'); // expose banner buttons
-    var sel = '.send-btn, .stop-btn, .icon-btn, .text-btn, #updateBtn, #dismissUpdateBtn, #checkNowBtn, .toggle-label, .reply-quote-x, .select-btn';
+    if (window.__gaffer && window.__gaffer.showEmptyState) window.__gaffer.showEmptyState(['clean-up-comp', 'loading-spinner', 'lego-brick', 'confetti']); // expose the tiles
+    var sel = '.send-btn, .stop-btn, .icon-btn, .text-btn, #updateBtn, #dismissUpdateBtn, #checkNowBtn, .toggle-label, .reply-quote-x, .select-btn, .empty-tile';
     var els = document.querySelectorAll(sel);
     var out = [];
     for (var i = 0; i < els.length; i++) {

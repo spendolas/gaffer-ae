@@ -187,17 +187,26 @@
     /* Empty state (Figma 824:23927): shown in the transcript area while a chat
        has no messages. Tiles pinned to the top, the Settings Models block to
        the bottom; the space between stretches. Tiles carry no stroke. */
-    .empty-state { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-16); }
+    /* Figma places the block 12px below the chat top and 22px above the input:
+       the transcript already gives 8px on top and stops 6px above the input,
+       so the block adds space/4 above and space/16 below. */
+    .empty-state { flex: 1; min-height: 0; margin: var(--space-4) 0 var(--space-16); display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-16); }
     .empty-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
     .empty-tile {
-      display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
-      min-height: 132px; padding: var(--space-12); border: none; border-radius: var(--radius-12);
+      display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: var(--space-12);
+      min-height: 132px; padding: var(--space-12); border: none; border-radius: var(--radius-4);
       background: linear-gradient(var(--color-btn-rest-overlay), var(--color-btn-rest-overlay)), var(--color-bg-panel);
       color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.1s ease;
     }
-    .empty-tile:hover { background: var(--color-border-default); }
+    /* The 2x2 grid reads as one rounded block: each tile rounds only its outer
+       corner (radius/12), the inner corners stay radius/4 (Figma 824:24666/73/81/88). */
+    .empty-tile:nth-child(1) { border-top-left-radius: var(--radius-12); }
+    .empty-tile:nth-child(2) { border-top-right-radius: var(--radius-12); }
+    .empty-tile:nth-child(3) { border-bottom-left-radius: var(--radius-12); }
+    .empty-tile:nth-child(4) { border-bottom-right-radius: var(--radius-12); }
+    .empty-tile:hover:not(:disabled) { background: var(--color-border-default); }
     .empty-tile:disabled { opacity: 0.4; cursor: default; }
-    .empty-tile-icon { width: 28px; height: 28px; padding: 6px; border-radius: var(--radius-8); color: var(--color-text-light); flex-shrink: 0; }
+    .empty-tile-icon { width: 28px; height: 28px; padding: var(--space-6); border-radius: var(--radius-8); color: var(--color-text-light); flex-shrink: 0; }
     .empty-tile-icon .gicon { width: 16px; height: 16px; display: block; }
     .empty-tile-text { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; min-width: 0; }
     .empty-tile-title { font-size: calc(14px * var(--chat-text, 1)); line-height: calc(18px * var(--chat-text, 1)); font-weight: 600; color: var(--color-text-light-2); }

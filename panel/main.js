@@ -1382,6 +1382,10 @@
     // daemon reading the credential directly for model discovery, which is
     // still deferred behind the explicit Settings "Allow".
     try { ws.send(JSON.stringify({ type: 'auth_status' })); } catch (e) { /* ignore */ }
+    // The empty state shows the Settings model control, which stays hidden until
+    // the catalog arrives: ask once per connect instead of waiting for Settings.
+    emptyCatalogAsked = false;
+    requestEmptyCatalog();
   }
 
   function connect() {
@@ -1888,6 +1892,13 @@
     cs.evalScript(jsx, function (result) { apply(result && result !== 'undefined' ? result : ''); });
   }
 
+  var EMPTY_TILE_REST = { icon: '824:23891', text: '824:23892', title: '824:23893', result: '824:23894' };
+  var EMPTY_TILE_FIG = [
+    { tile: '824:24666', inst: 'I824:24666', part: EMPTY_TILE_REST },
+    { tile: '824:24673', inst: 'I824:24673', part: { icon: '824:23898', text: '824:23899', title: '824:23900', result: '824:23901' } },
+    { tile: '824:24681', inst: 'I824:24681', part: EMPTY_TILE_REST },
+    { tile: '824:24688', inst: 'I824:24688', part: EMPTY_TILE_REST }
+  ];
   var emptyStateEl = null;
   var emptyModelsEl = null;
   // The real Settings Models control (gate + selects + effort slider) is moved
@@ -1914,19 +1925,28 @@
   function renderEmptyTiles() {
     if (!emptyTilesGridEl) return;
     while (emptyTilesGridEl.firstChild) emptyTilesGridEl.removeChild(emptyTilesGridEl.firstChild);
-    pickedTiles.forEach(function (it) {
+    pickedTiles.forEach(function (it, i) {
+      // Figma anchors by grid position: each slot carries its own outer corner
+      // (824:24666 / 24673 / 24681 / 24688). Slot 2 is drawn hovered in Figma,
+      // so its resting fill reads as a mismatch in diff-parity by design.
+      var a = EMPTY_TILE_FIG[i] || EMPTY_TILE_FIG[0];
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'empty-tile';
+      b.setAttribute('data-fig', a.tile);
       b.title = it.prompt;
       var ic = icon(it.icon, 'empty-tile-icon');
+      ic.setAttribute('data-fig', a.inst + ';' + a.part.icon);
       var text = document.createElement('span');
       text.className = 'empty-tile-text';
+      text.setAttribute('data-fig', a.inst + ';' + a.part.text);
       var t = document.createElement('span');
       t.className = 'empty-tile-title';
+      t.setAttribute('data-fig', a.inst + ';' + a.part.title);
       t.textContent = it.title;
       var r = document.createElement('span');
       r.className = 'empty-tile-result';
+      r.setAttribute('data-fig', a.inst + ';' + a.part.result);
       r.textContent = it.result;
       text.appendChild(t);
       text.appendChild(r);
@@ -1940,20 +1960,34 @@
   function buildEmptyState() {
     var root = document.createElement('div');
     root.className = 'empty-state';
-    root.setAttribute('data-fig', '824:23927');
+    root.setAttribute('data-fig', '824:23931'); // EmptyState frame inside cell 824:23927
     var grid = document.createElement('div');
     grid.className = 'empty-tiles';
+    grid.setAttribute('data-fig', '824:24664');
     emptyTilesGridEl = grid;
     renderEmptyTiles();
     root.appendChild(grid);
     emptyModelsEl = document.createElement('div');
     emptyModelsEl.className = 'empty-models';
+    emptyModelsEl.setAttribute('data-fig', '824:26080');
     var cap = document.createElement('div');
     cap.className = 'empty-models-caption';
+    cap.setAttribute('data-fig', '824:26081');
     cap.textContent = 'Start new chats with this model:';
     emptyModelsEl.appendChild(cap);
     root.appendChild(emptyModelsEl);
     return root;
+  }
+
+  // The model control's data-fig anchors name the Settings instance
+  // (I484:27883;...). While it sits in the empty state, point them at the empty
+  // state's instance (I824:24695;...) so parity diffs it against that design.
+  function reanchorModelSlot(from, to) {
+    if (!modelSlotEl) return;
+    var els = modelSlotEl.querySelectorAll('[data-fig^="' + from + '"]');
+    for (var i = 0; i < els.length; i++) {
+      els[i].setAttribute('data-fig', to + els[i].getAttribute('data-fig').substring(from.length));
+    }
   }
 
   // Put the Settings Models block back where it lives in the Settings modal.
@@ -1961,6 +1995,7 @@
     if (!modelSlotEl || !modelSlotHome || modelSlotEl.parentNode === modelSlotHome.parent) return;
     modelSlotHome.parent.insertBefore(modelSlotEl, modelSlotHome.next);
     if (modelLabelEl) modelLabelEl.textContent = 'Models';
+    reanchorModelSlot('I824:24695;', 'I484:27883;');
   }
 
   // Show the empty state only while the transcript has no messages.
@@ -1978,7 +2013,22 @@
     if (modelSlotEl && modelSlotEl.parentNode !== emptyModelsEl) {
       emptyModelsEl.appendChild(modelSlotEl);
       if (modelLabelEl) modelLabelEl.textContent = 'Model';
+      reanchorModelSlot('I484:27883;', 'I824:24695;');
     }
+    requestEmptyCatalog();
+  }
+
+  // Ask the daemon for the model catalog once per connection while the empty
+  // state shows its model block and the catalog is not loaded yet. Reuses
+  // requestModelCatalog (spinner delay, retry, safety net) as Settings does.
+  var emptyCatalogAsked = false;
+  function requestEmptyCatalog() {
+    if (emptyCatalogAsked || modelDiscoveryState === 'ready') return;
+    if (!emptyStateEl || emptyStateEl.parentNode !== chatMessagesEl) return;
+    if (!modelSlotEl || modelSlotEl.parentNode !== emptyModelsEl) return;
+    if (!ws || ws.readyState !== 1) return;
+    emptyCatalogAsked = true;
+    requestModelCatalog();
   }
 
   function sendChatMessage() {
@@ -2475,6 +2525,24 @@
       };
       window.__gaffer.showModal = showModal;
       window.__gaffer.showNoCliModal = showNoCliModal;
+      // Empty-state hooks: put the model control back before a capture wipes the
+      // transcript, and rebuild the real empty state with chosen tiles (by id,
+      // in order) so the capture matches the Figma frame's four.
+      window.__gaffer.restoreModelSlot = restoreModelSlot;
+      window.__gaffer.showEmptyState = function (ids) {
+        if (ids && ids.length) {
+          var chosen = [];
+          for (var i = 0; i < ids.length; i++) {
+            for (var j = 0; j < tilesConfig.tiles.length; j++) {
+              if (tilesConfig.tiles[j].id === ids[i]) chosen.push(tilesConfig.tiles[j]);
+            }
+          }
+          pickedTiles = chosen;
+        }
+        emptyStateEl = null;
+        emptyTilesGridEl = null;
+        syncEmptyState();
+      };
       // Model/effort review hook — drives applyModelOptions() so parity capture
       // can force any discovered-catalog state (e.g. a no-effort model → the
       // "Not offered" effort row) without a live daemon round-trip.
