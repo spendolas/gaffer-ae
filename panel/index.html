@@ -99,7 +99,7 @@
       --space-2: 2px; --space-4: 4px; --space-6: 6px; --space-8: 8px;
       --space-12: 12px; --space-16: 16px;
       --radius-2: 2px; --radius-4: 4px; --radius-6: 6px; --radius-8: 8px;
-      --radius-12: 12px; --radius-16: 16px; --radius-full: 999px;
+      --radius-12: 12px; --scrollbar-size: 6px; --radius-16: 16px; --radius-full: 999px;
     }
     :root.text-scale-ready { transition: --chat-text 0.18s ease-out; }
 
@@ -189,8 +189,10 @@
        the bottom; the space between stretches. Tiles carry no stroke. */
     /* Figma places the block 12px below the chat top and 22px above the input:
        the transcript already gives 8px on top and stops 6px above the input,
-       so the block adds space/4 above and space/16 below. */
-    .empty-state { flex: 1; min-height: 0; margin: var(--space-4) 0 var(--space-16); display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-16); }
+       so the block adds space/4 above and space/16 below. It also runs into the
+       transcript's always-reserved scrollbar strip so it sits centred (12px each
+       side), as in Figma; the empty state never scrolls. */
+    .empty-state { flex: 1; min-height: 0; margin: var(--space-4) calc(-1 * var(--scrollbar-size)) var(--space-16) 0; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-16); }
     .empty-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
     .empty-tile {
       display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: var(--space-12);
@@ -222,7 +224,7 @@
     }
     /* Global thin scrollbars (audit §1.5) — chat log, textarea, code
        blocks, MCP tiles row all inherit */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb {
       background: var(--color-border-input);
@@ -1593,7 +1595,7 @@
        the two-line (caption 15 + value 16) height always so the row keeps the
        same height when the value is hidden (no-effort), and center the content so
        the lone "Effort" caption aligns with the pill instead of floating on top. */
-    .effort-head { display: flex; flex-direction: column; justify-content: center; gap: 0; min-height: calc(31px * var(--chat-text, 1)); }
+    .effort-head { display: flex; flex-direction: column; justify-content: center; gap: 0; height: calc(28px * var(--chat-text, 1)); overflow: visible; } /* Figma Text 484:31616 is 28 tall (FILL of the 28px row); the 31px label pair overflows it evenly, centred */
     /* Effort slider (484:30131) — #000@.5 r8 track, 5 dot-frames + 1 thumb,
        space-between. Mirrors Figma tree exactly: Dot(24w)>Circle(4px);
        Handle(18w)>fill(224w, clipped)>knob(16x24 r6). Dots left of thumb blue,
@@ -1615,7 +1617,7 @@
        the pointer freely during a drag, then ease into the nearest dot on release.
        The fill "handle" grows from the left to the thumb. */
     .effort-slider .e-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--color-btn-primary-ghost); border-radius: 8px; pointer-events: none; transition: width 0.16s ease; } /* Handle 484:30252 — FULL track height (28px), flush; only the knob is inset */
-    .effort-slider .e-thumb { position: absolute; top: 2px; left: 0; width: 18px; height: 24px; display: flex; align-items: center; justify-content: center; transform: translateX(-50%); pointer-events: none; z-index: 1; transition: left 0.16s ease; } /* Handle 484:30631 = 18px */
+    .effort-slider .e-thumb { position: absolute; top: 2px; left: 0; width: 20px; height: 24px; display: flex; align-items: center; justify-content: center; transform: translateX(-50%); pointer-events: none; z-index: 1; transition: left 0.16s ease; } /* Handle 484:30631 = 20px, knob 16 centred */
     .effort-slider .e-knob { width: 16px; height: 24px; border-radius: 6px; background: var(--color-accent-blue); } /* Handle 484:30565 = 16x24 r6 */
     .effort-slider.dragging .e-thumb, .effort-slider.dragging .e-fill { transition: none; } /* 1:1 finger-follow during drag; CSS eases the settle on release */
     /* No-effort state (Figma 529:19259 "Model selector · no effort"): the model
@@ -1854,7 +1856,7 @@
         <div class="model-slot">
         <!-- macOS gets this first-visit explanation before its own Keychain
              prompt. Windows/Linux start discovery automatically. -->
-        <div class="settings-item model-discovery-gate is-off" id="modelDiscoveryGate" data-fig="I484:27883;484:27834">
+        <div class="settings-item model-discovery-gate is-off" id="modelDiscoveryGate">
           <div class="model-discovery-copy" id="modelDiscoveryCopy">
             <span class="item-title muted" id="modelDiscoveryTitle">Available models</span>
             <span class="item-sub dim" id="modelDiscoveryMessage">Let Gaffer ask Claude Code which models you can use.</span>
