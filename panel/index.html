@@ -198,15 +198,23 @@
       display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: var(--space-12);
       min-height: 132px; padding: var(--space-12); border: none; border-radius: var(--radius-4);
       background: linear-gradient(var(--color-btn-rest-overlay), var(--color-btn-rest-overlay)), var(--color-bg-panel);
-      color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.1s ease;
+      color: inherit; font: inherit; text-align: left; cursor: pointer; position: relative;
     }
+    /* Hover fill is a layer that fades in: the rest fill is a gradient over a colour,
+       and a background-image switch cannot be interpolated (it snapped). 0.25s ease
+       is the panel's tile hover (.mcp-tile); ease is --ease-state. */
+    .empty-tile::before {
+      content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+      background: var(--color-border-default); opacity: 0; transition: opacity 0.25s var(--ease-state);
+    }
+    .empty-tile > * { position: relative; }
     /* The 2x2 grid reads as one rounded block: each tile rounds only its outer
        corner (radius/12), the inner corners stay radius/4 (Figma 824:24666/73/81/88). */
     .empty-tile:nth-child(1) { border-top-left-radius: var(--radius-12); }
     .empty-tile:nth-child(2) { border-top-right-radius: var(--radius-12); }
     .empty-tile:nth-child(3) { border-bottom-left-radius: var(--radius-12); }
     .empty-tile:nth-child(4) { border-bottom-right-radius: var(--radius-12); }
-    .empty-tile:hover:not(:disabled) { background: var(--color-border-default); }
+    .empty-tile:hover:not(:disabled)::before { opacity: 1; }
     .empty-tile:disabled { opacity: 0.4; cursor: default; }
     .empty-tile-icon { width: 28px; height: 28px; padding: var(--space-6); border-radius: var(--radius-8); color: var(--color-text-light); flex-shrink: 0; }
     .empty-tile-icon .gicon { width: 16px; height: 16px; display: block; }
