@@ -239,9 +239,9 @@ test('userMessage has no em or en dashes for any kind, and never throws', () => 
 });
 
 test('LAST_VERIFIED is the fixture range', () => {
-  assert.deepEqual(LAST_VERIFIED, { min: '2.1.236', max: '2.1.293' });
+  assert.deepEqual(LAST_VERIFIED, { min: '2.1.236', max: '2.1.304' });
   // Every version that has fixtures sits inside the range.
-  ['2.1.236', '2.1.289', '2.1.293'].forEach(function (v) { assert.equal(versionStatus(v), 'ok', v); });
+  ['2.1.236', '2.1.289', '2.1.293', '2.1.304'].forEach(function (v) { assert.equal(versionStatus(v), 'ok', v); });
 });
 
 test('versionStatus: numeric compare table, with the tolerated patch window above max', () => {
@@ -250,9 +250,9 @@ test('versionStatus: numeric compare table, with the tolerated patch window abov
     ['2.1.236', 'ok'], ['2.1.289', 'ok'], ['2.1.293', 'ok'], ['2.1.250', 'ok'],
     // Patches up to max.patch + 100 on the same minor are the normal state of
     // most installs within days: ok for the panel.
-    ['2.1.294', 'ok'], ['2.1.300', 'ok'], ['2.1.310', 'ok'], ['2.1.323', 'ok'], ['2.1.330', 'ok'], ['2.1.393', 'ok'],
+    ['2.1.294', 'ok'], ['2.1.300', 'ok'], ['2.1.310', 'ok'], ['2.1.323', 'ok'], ['2.1.330', 'ok'], ['2.1.393', 'ok'], ['2.1.304', 'ok'],
     // Beyond the window, or a new minor or major: newer.
-    ['2.1.394', 'newer'], ['2.1.400', 'newer'], ['2.2.0', 'newer'], ['2.2.293', 'newer'], ['3.0.0', 'newer'], ['10.0.0', 'newer'],
+    ['2.1.404', 'ok'], ['2.1.405', 'newer'], ['2.1.410', 'newer'], ['2.2.0', 'newer'], ['2.2.293', 'newer'], ['3.0.0', 'newer'], ['10.0.0', 'newer'],
     ['2.1.235', 'older'], ['2.1.9', 'older'], ['2.0.999', 'older'], ['1.9.9', 'older'],
     ['2.1.293 (Claude Code)', 'ok'], ['v2.1.294', 'ok'], ['v2.2.0', 'newer'], ['  2.1.230\n', 'older'],
     ['unknown', 'unknown'], ['', 'unknown'], ['2.1', 'unknown'], ['abc', 'unknown'],
@@ -267,7 +267,7 @@ test('versionStatus: numeric compare table, with the tolerated patch window abov
 
 test('versionDetail: aboveMax marks the tolerated patches so a caller can log them', () => {
   assert.deepEqual(versionDetail('2.1.289'), { status: 'ok', aboveMax: false, shown: '2.1.289' });
-  assert.deepEqual(versionDetail('2.1.300 (Claude Code)'), { status: 'ok', aboveMax: true, shown: '2.1.300' });
+  assert.deepEqual(versionDetail('2.1.310 (Claude Code)'), { status: 'ok', aboveMax: true, shown: '2.1.310' });
   assert.deepEqual(versionDetail('2.2.0'), { status: 'newer', aboveMax: true, shown: '2.2.0' });
   assert.deepEqual(versionDetail('2.1.100'), { status: 'older', aboveMax: false, shown: '2.1.100' });
   assert.deepEqual(versionDetail('nope'), { status: 'unknown', aboveMax: false, shown: null });
@@ -280,8 +280,8 @@ test('versionNotice: direction-aware copy, nothing for ok or tolerated or unknow
   assert.equal(versionNotice(null), null);
   var newer = versionNotice('2.2.0 (Claude Code)');
   assert.equal(newer, 'Gaffer has not been tested with Claude Code 2.2.0 yet. If chat misbehaves, check for a Gaffer update.');
-  assert.match(versionNotice('2.1.400'), /not been tested with Claude Code 2\.1\.400 yet/, 'a far patch gets the newer copy too');
+  assert.match(versionNotice('2.1.410'), /not been tested with Claude Code 2\.1\.410 yet/, 'a far patch gets the newer copy too');
   var older = versionNotice('2.1.200');
-  assert.equal(older, 'Gaffer was tested with Claude Code 2.1.236 to 2.1.293. You are on 2.1.200, which is older. Update Claude Code if chat misbehaves.');
+  assert.equal(older, 'Gaffer was tested with Claude Code 2.1.236 to 2.1.304. You are on 2.1.200, which is older. Update Claude Code if chat misbehaves.');
   [newer, older].forEach(function (m) { assert.equal(/[–—]/.test(m), false); });
 });

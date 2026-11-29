@@ -12,7 +12,7 @@
 // prompt too long). Bump max only after replaying those probes against the
 // new binary and adding its captures. chat-handler shows a one-time notice
 // when the running CLI falls outside this range; it never blocks anything.
-export var LAST_VERIFIED = { min: '2.1.236', max: '2.1.293' };
+export var LAST_VERIFIED = { min: '2.1.236', max: '2.1.304' };
 
 // Claude Code ships several patch releases a week, so a CLI a few patches
 // above max is the normal state of almost every install within days of a
