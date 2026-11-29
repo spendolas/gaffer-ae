@@ -20,7 +20,7 @@ export var LAST_VERIFIED = { min: '2.1.236', max: '2.1.293' };
 // minor) count as 'ok' for the panel: chat-handler only writes a log line.
 // A new minor or major, or a patch further out, is 'newer' and gets the
 // notice.
-export var NEWER_PATCH_TOLERANCE = 30;
+export var NEWER_PATCH_TOLERANCE = 100;
 
 // Leading x.y.z of a version string as numbers, or null when there is none.
 // Components are capped at six digits so an absurd string is not a version.

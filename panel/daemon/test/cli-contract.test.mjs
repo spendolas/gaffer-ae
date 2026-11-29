@@ -245,14 +245,14 @@ test('LAST_VERIFIED is the fixture range', () => {
 });
 
 test('versionStatus: numeric compare table, with the tolerated patch window above max', () => {
-  assert.equal(NEWER_PATCH_TOLERANCE, 30);
+  assert.equal(NEWER_PATCH_TOLERANCE, 100);
   var table = [
     ['2.1.236', 'ok'], ['2.1.289', 'ok'], ['2.1.293', 'ok'], ['2.1.250', 'ok'],
-    // Patches up to max.patch + 30 on the same minor are the normal state of
+    // Patches up to max.patch + 100 on the same minor are the normal state of
     // most installs within days: ok for the panel.
-    ['2.1.294', 'ok'], ['2.1.300', 'ok'], ['2.1.310', 'ok'], ['2.1.323', 'ok'],
+    ['2.1.294', 'ok'], ['2.1.300', 'ok'], ['2.1.310', 'ok'], ['2.1.323', 'ok'], ['2.1.330', 'ok'], ['2.1.393', 'ok'],
     // Beyond the window, or a new minor or major: newer.
-    ['2.1.324', 'newer'], ['2.1.400', 'newer'], ['2.2.0', 'newer'], ['2.2.293', 'newer'], ['3.0.0', 'newer'], ['10.0.0', 'newer'],
+    ['2.1.394', 'newer'], ['2.1.400', 'newer'], ['2.2.0', 'newer'], ['2.2.293', 'newer'], ['3.0.0', 'newer'], ['10.0.0', 'newer'],
     ['2.1.235', 'older'], ['2.1.9', 'older'], ['2.0.999', 'older'], ['1.9.9', 'older'],
     ['2.1.293 (Claude Code)', 'ok'], ['v2.1.294', 'ok'], ['v2.2.0', 'newer'], ['  2.1.230\n', 'older'],
     ['unknown', 'unknown'], ['', 'unknown'], ['2.1', 'unknown'], ['abc', 'unknown'],
