@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A new chat now opens with four example tiles (for example Clean Up Comp, Loading spinner, Lego brick, Confetti) taken from a curated list, with a different set each new chat. Clicking a tile only puts its prompt in the message box, so nothing is sent until you press send. The model picker sits below the tiles while the chat is empty.
+- New installs now start on Sonnet, Latest version, Medium effort (was Opus). A model you already picked is kept.
 
 ## v0.12.2 - 2026-11-24
 
