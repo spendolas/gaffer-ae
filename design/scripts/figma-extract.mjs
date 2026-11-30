@@ -8,8 +8,9 @@
 
 import { Client } from '../../panel/daemon/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
 import { StdioClientTransport } from '../../panel/daemon/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
-import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { writeFileSync, readFileSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +37,7 @@ const EXTRA_ROOTS = [
   // Panel data-fig anchors in the 427:30xx region are stale → coverage-gap until re-anchored.
   { id: '428:3200', slug: 'reply-quote' }, // canonical Reply Quote COMPONENT (427:3102 is a stale draft)
   { id: '526:18256', slug: 'settings-fullscreen' }, // SettingsFullScreen — models/settings panel surface
+  { id: '824:23927', slug: 'empty-state' }, // States Board > Conversation > "4. Empty state" (new-chat tiles + model block)
   // { id: '284:2052', slug: 'panel-template-instance' }, // inside MCP_IGNORE — excluded per "respect .MCP_IGNORE"
 ];
 // Documentation / reference art on the page — real design, but not a panel
@@ -54,6 +56,12 @@ const NON_SURFACE = new Set([
   '528:18941', // Designed states · FLOW 3 · Windows (reference)
   '528:18942', // Designed states · FLOW 3 · Windows (reference)
   '530:19637', // Model availability / resolved flows (reference)
+  // Website and brand work on the same page, not the panel.
+  '586:4116', // Gaffer Landing (website)
+  '638:4109', // Branding (reference)
+  '656:4211', // Branding - Colours (reference)
+  '659:4109', // Final pick (brand mark)
+  '659:4202', // Share image 1200x630 (website)
 ]);
 
 for (const d of ['json', 'png', 'svg']) mkdirSync(join(REFS, d), { recursive: true });
@@ -80,13 +88,19 @@ async function call(client, name, args) {
 // grip enforces a 120KB MCP read cap; full walks blow past it. export_node with
 // a `path` streams the same tree to disk with no token limit — the only way to
 // get a zero-truncation walk now. Returns the parsed tree (read back from disk).
+// grip refuses to write under ~/Library (where this Dropbox checkout lives), so
+// the walk lands in the OS temp folder first and is moved into design/refs.
 async function exportJsonToDisk(client, nodeId, outPath) {
+  const staged = join(tmpdir(), 'gaffer-walk-' + process.pid + '-' + basename(outPath));
   const r = await client.callTool({
     name: 'export_node',
-    arguments: { nodeId, format: 'JSON', path: outPath, depth: -1, maxNodes: 0, includeBoundVariables: true },
+    arguments: { nodeId, format: 'JSON', path: staged, overwrite: true, depth: -1, maxNodes: 0, includeBoundVariables: true },
   }, undefined, { timeout: CALL_TIMEOUT });
   if (r.isError) throw new Error('export_node JSON failed: ' + String(firstText(r)).slice(0, 200));
-  return JSON.parse(readFileSync(outPath, 'utf8'));
+  const body = readFileSync(staged, 'utf8');
+  rmSync(staged, { force: true });
+  writeFileSync(outPath, body);
+  return JSON.parse(body);
 }
 
 // Depth-first scan for truncation markers and export candidates.
