@@ -151,7 +151,7 @@
   // be cheaper, so there's no cost reason to hold back from whatever's
   // current. Settings still refreshes this against the account's real
   // availability once that response arrives.
-  var currentModel = 'opus';
+  var currentModel = 'sonnet'; // default for new installs: Sonnet, Latest, Medium
   var currentVariant = 'standard'; // 'standard' | pinned full id
   var currentEffort = 'medium'; // low | medium | high | xhigh | max
   // Discovery reads the Claude Code credential silently (open-ACL Keychain item
@@ -3825,9 +3825,9 @@
     if (Array.isArray(data.models) && data.models.length) {
       modelSelect.setOptions(data.models.map(function (v) { return { value: v, label: labelize(v) }; }));
       // A saved choice is not proof that it remains available. The fresh
-      // catalog wins, preferring our safe default when the account has it.
+      // catalog wins, preferring our default (Sonnet) when the account has it.
       if (data.models.indexOf(currentModel) === -1) {
-        currentModel = data.models.indexOf('opus') !== -1 ? 'opus' : data.models[0];
+        currentModel = data.models.indexOf('sonnet') !== -1 ? 'sonnet' : data.models[0];
       }
     }
     if (data.effortsByModel && typeof data.effortsByModel === 'object') {

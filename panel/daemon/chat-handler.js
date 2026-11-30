@@ -827,8 +827,8 @@ export class ChatHandler {
     }
 
     // Keep the default consistent for older panels and headless callers
-    // that omit advanced settings: Opus Latest at Medium effort.
-    var model = msg.model || 'opus';
+    // that omit advanced settings: Sonnet Latest at Medium effort.
+    var model = msg.model || 'sonnet';
     if (!isValidModelName(model)) {
       socket.send(JSON.stringify({ type: 'chat_error', error: 'The selected model is not available. Pick another model in Gaffer settings and try again.' }));
       return;
