@@ -1819,8 +1819,8 @@
 
   // ── Empty state (Figma 824:23927): four prompt tiles + the Settings Models block ──
   // Tiles come from the bundled prompts/tiles.json (curated list, edit there).
-  // Each new empty chat shows slots.utility + slots.creative of them; mode "run"
-  // sends the prompt, "draft" fills the input so it can be edited first.
+  // Each new empty chat shows slots.utility + slots.creative of them. Clicking a
+  // tile only fills the composer; the user decides whether to send.
   var tilesConfig = { slots: { utility: 1, creative: 3 }, tiles: [] };
   var pickedTiles = [];
   var tileState = { last: [], used: {} }; // saved with the chat state: recent ids shown, click counts
@@ -1847,7 +1847,6 @@
       out.tiles.push({
         id: t.id, title: t.title, result: t.result, prompt: t.prompt,
         icon: (typeof t.icon === 'string' && typeof GafferIcons !== 'undefined' && GafferIcons[t.icon]) ? t.icon : 'layers',
-        mode: t.mode === 'run' ? 'run' : 'draft',
         kind: t.kind === 'utility' ? 'utility' : 'creative',
         weight: (typeof t.weight === 'number' && t.weight > 0 && t.weight <= 10) ? t.weight : 1
       });
@@ -1908,18 +1907,16 @@
   var modelSlotHome = modelSlotEl ? { parent: modelSlotEl.parentNode, next: modelSlotEl.nextSibling } : null;
   var modelLabelEl = modelSlotEl ? modelSlotEl.querySelector('.models-grid > .item-title') : null;
 
-  function runEmptyTile(it) {
+  function fillComposerFromTile(it) {
     tileState.used[it.id] = (tileState.used[it.id] || 0) + 1;
     saveChat();
     chatInputEl.value = it.prompt;
     chatInputEl.dispatchEvent(new Event('input'));
-    if (it.mode === 'run') {
-      sendChatMessage(); // leaves the text in the field when not connected / signed out
-    } else {
-      resizeChatInput();
-      chatInputEl.focus();
-      chatInputEl.setSelectionRange(chatInputEl.value.length, chatInputEl.value.length);
-    }
+    // A tile only places its prompt in the composer: nothing is sent for the
+    // user, so exploring the panel never spends their tokens.
+    resizeChatInput();
+    chatInputEl.focus();
+    chatInputEl.setSelectionRange(chatInputEl.value.length, chatInputEl.value.length);
   }
 
   function renderEmptyTiles() {
@@ -1952,7 +1949,7 @@
       text.appendChild(r);
       b.appendChild(ic);
       b.appendChild(text);
-      b.addEventListener('click', function () { runEmptyTile(it); });
+      b.addEventListener('click', function () { fillComposerFromTile(it); });
       emptyTilesGridEl.appendChild(b);
     });
   }
