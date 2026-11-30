@@ -42,7 +42,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, openSync, closeSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { newTurnState, observe, classify, LAST_VERIFIED, versionStatus, LOCKDOWN_FLAGS } from '../panel/daemon/cli-contract.js';
+import { newTurnState, observe, classify, LAST_VERIFIED, versionDetail, LOCKDOWN_FLAGS } from '../panel/daemon/cli-contract.js';
 
 // Every throwaway folder this check makes (fresh config dir, HOME, cwd and
 // --help capture) is removed when the process exits, so a run leaves nothing
@@ -388,8 +388,12 @@ export async function main(argv) {
   var version = parseVersionLine(ver.stdout);
   check('--version prints x.y.z', !!version, version || JSON.stringify(ver.stdout.slice(0, 200)));
   if (version) {
-    var status = versionStatus(version);
-    notes.push('claude ' + version + ' is ' + (status === 'ok' ? 'inside' : status + ' than') + ' the tested range ' + LAST_VERIFIED.min + ' to ' + LAST_VERIFIED.max);
+    var detail = versionDetail(version);
+    var range = LAST_VERIFIED.min + ' to ' + LAST_VERIFIED.max;
+    var where = detail.status !== 'ok' ? detail.status + ' than the tested range ' + range
+      : detail.aboveMax ? 'above the tested range ' + range + ', within the tolerated patch window'
+      : 'inside the tested range ' + range;
+    notes.push('claude ' + version + ' is ' + where);
   }
 
   // 2. --help flags and effort choices

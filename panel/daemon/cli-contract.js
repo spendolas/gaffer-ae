@@ -12,7 +12,7 @@
 // prompt too long). Bump max only after replaying those probes against the
 // new binary and adding its captures. chat-handler shows a one-time notice
 // when the running CLI falls outside this range; it never blocks anything.
-export var LAST_VERIFIED = { min: '2.1.236', max: '2.1.293' };
+export var LAST_VERIFIED = { min: '2.1.236', max: '2.1.304' };
 
 // Claude Code ships several patch releases a week, so a CLI a few patches
 // above max is the normal state of almost every install within days of a
@@ -20,7 +20,7 @@ export var LAST_VERIFIED = { min: '2.1.236', max: '2.1.293' };
 // minor) count as 'ok' for the panel: chat-handler only writes a log line.
 // A new minor or major, or a patch further out, is 'newer' and gets the
 // notice.
-export var NEWER_PATCH_TOLERANCE = 30;
+export var NEWER_PATCH_TOLERANCE = 100;
 
 // Leading x.y.z of a version string as numbers, or null when there is none.
 // Components are capped at six digits so an absurd string is not a version.

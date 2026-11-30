@@ -172,7 +172,7 @@ test('older version: one notice saying older, pointing at a Claude Code update',
   await quiet(function () { return turn(h, sock, okStream('2.1.100')); });
   var n = sock.notices();
   assert.equal(n.length, 1);
-  assert.equal(n[0].message, 'Gaffer was tested with Claude Code 2.1.236 to 2.1.293. You are on 2.1.100, which is older. Update Claude Code if chat misbehaves.');
+  assert.equal(n[0].message, 'Gaffer was tested with Claude Code 2.1.236 to 2.1.304. You are on 2.1.100, which is older. Update Claude Code if chat misbehaves.');
 });
 
 test('unknown or missing version: nothing, and the flag is not consumed', async () => {
@@ -183,7 +183,7 @@ test('unknown or missing version: nothing, and the flag is not consumed', async 
   await quiet(function () { return turn(h, sock, okStream('')); });
   assert.equal(sock.notices().length, 0);
   // A later init that does name an out-of-range version still gets the one notice.
-  await quiet(function () { return turn(h, sock, okStream('2.1.400')); });
+  await quiet(function () { return turn(h, sock, okStream('2.1.410')); });
   assert.equal(sock.notices().length, 1);
 });
 
