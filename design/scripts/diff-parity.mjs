@@ -228,7 +228,33 @@ const DEVIATIONS = {
     w: 'full-panel takeover fills the resizable panel; 360 is the Figma artboard width',
     h: 'full-panel takeover fills the resizable panel; 600 is the Figma artboard height',
   },
+  // Empty state (cell 824:23927): the block fills the resizable chat area. At the
+  // 360x600 artboard size it measures exactly 336x470 at (12,12); checked by the
+  // render overlay, not here.
+  '824:23931': {
+    w: 'fills the resizable chat area; 336 at the 360 artboard width (overlay-checked)',
+    h: 'fills the resizable chat area; 470 at the 600 artboard height (overlay-checked)',
+  },
+  // Figma draws this grid slot hovered; the panel captures it at rest. Its hover
+  // fill (border/default) is checked in the hover capture.
+  '824:24673': { 'background-color': 'drawn in its hover state in Figma; rest = Button rest fill' },
 };
+// The effort slider is value-driven: which dots are blue, and how wide the ghost
+// fill runs, follow the live effort level and how many efforts the model offers.
+// The knob sits beside the fill in the DOM (Figma nests it in the Track), so the
+// Track padding and Handle alignment have no CSS twin; the knob lands on the same
+// pixels (overlay-checked).
+for (const inst of ['I484:27883;', 'I824:24695;']) {
+  for (const dot of ['484:30422', '484:31058', '484:31061', '484:31052', '484:31055']) {
+    DEVIATIONS[inst + dot] = { 'background-color': 'dot colour follows the live effort level' };
+  }
+  DEVIATIONS[inst + '484:30252'] = {
+    w: 'fill width follows the live effort level',
+    'padding-top': 'knob is a sibling of the fill in the DOM, not inside it',
+    'padding-bottom': 'knob is a sibling of the fill in the DOM, not inside it',
+  };
+  DEVIATIONS[inst + '484:30631'] = { 'align-items': 'knob centred in the 20px handle, same pixels as Figma\'s nested Track' };
+}
 
 // ── Diff every anchored node ─────────────────────────────────────────────────
 const rows = [];

@@ -172,3 +172,15 @@ test('main.js: reply quotes are filtered when captured and again when built', ()
   assert.match(main, /return \{ html: safeHtml\(box\.innerHTML\), text: text \};/);
   assert.match(main, /txt\.innerHTML = typeof q\.html === 'string' && q\.html \? safeHtml\(q\.html\)/);
 });
+
+test('empty-state tiles only fill the composer: a click never sends on the user\'s behalf', () => {
+  const start = main.indexOf('function fillComposerFromTile(');
+  assert.ok(start > 0, 'tile click handler exists');
+  const end = main.slice(start).search(/\r?\n  \}\r?\n/); // CRLF-safe: Windows checkouts convert line endings
+  assert.ok(end > 0, 'tile click handler ends');
+  const body = main.slice(start, start + end);
+  assert.ok(!/sendChatMessage|\.send\(|sendWs\(/.test(body), 'tile click handler must not send anything');
+  assert.match(body, /chatInputEl\.value\s*=/, 'it places the prompt in the composer');
+  const tiles = JSON.parse(read('prompts/tiles.json'));
+  assert.ok(tiles.tiles.every((t) => !('mode' in t)), 'tiles carry no send mode');
+});
