@@ -43,6 +43,8 @@
       --color-bg-panel-0: rgba(35, 35, 35, 0);
       /* motion: state changes ease both ways, entrances decelerate */
       --ease-state: ease;
+      /* One speed for every hover (surfaces and controls alike), with --ease-state. */
+      --dur-hover: 0.18s;
       --ease-enter: ease-out;
       --color-border-default: #333333;
       --color-border-input: #444444;
@@ -198,16 +200,13 @@
       display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: var(--space-12);
       min-height: 132px; padding: var(--space-12); border: none; border-radius: var(--radius-4);
       background: linear-gradient(var(--color-btn-rest-overlay), var(--color-btn-rest-overlay)), var(--color-bg-panel);
-      color: inherit; font: inherit; text-align: left; cursor: pointer; position: relative;
+      color: inherit; font: inherit; text-align: left; cursor: pointer; position: relative; isolation: isolate;
     }
-    /* Hover fill is a layer that fades in: the rest fill is a gradient over a colour,
-       and a background-image switch cannot be interpolated (it snapped). 0.25s ease
-       is the panel's tile hover (.mcp-tile); ease is --ease-state. */
+    /* Hover fill is a layer that fades in (see "Hover layer" below for why). */
     .empty-tile::before {
-      content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-      background: var(--color-border-default); opacity: 0; transition: opacity 0.25s var(--ease-state);
+      content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+      background: var(--color-border-default); opacity: 0; transition: opacity var(--dur-hover) var(--ease-state);
     }
-    .empty-tile > * { position: relative; }
     /* The 2x2 grid reads as one rounded block: each tile rounds only its outer
        corner (radius/12), the inner corners stay radius/4 (Figma 824:24666/73/81/88). */
     .empty-tile:nth-child(1) { border-top-left-radius: var(--radius-12); }
@@ -388,7 +387,7 @@
       border-right: 1px solid var(--color-bg-panel);
       padding: 4px 8px;
       text-align: left;
-      transition: background 0.12s ease;
+      transition: background var(--dur-hover) var(--ease-state);
     }
     .msg-text th:last-child, .msg-text td:last-child { border-right: none; }
     /* Figma MarkdownTable: header light-2, data muted (not both strong) */
@@ -721,7 +720,7 @@
       color: var(--color-text-hint);
       cursor: pointer;
       opacity: 0; /* revealed on row hover / keyboard focus — keeps its 28px slot so nothing reflows */
-      transition: opacity 0.15s var(--ease-state), color 0.15s var(--ease-state);
+      transition: opacity 0.15s var(--ease-state), color var(--dur-hover) var(--ease-state);
     }
     .reply-quote-row:hover .reply-quote-x,
     .reply-quote-x:focus-visible { opacity: 1; }
@@ -839,11 +838,11 @@
       cursor: pointer;
       text-align: center;
     }
-    .alert-btn:hover { background: var(--color-border-default); color: var(--color-text-light-2); }
+    .alert-btn:hover { color: var(--color-text-light-2); }
     .alert-btn[hidden] { display: none; }
     /* Danger (destructive) variant — the confirm action of a safeguard (e.g. Clear chat) */
     .alert-btn.danger { background: var(--color-btn-danger-ghost); color: var(--color-accent-red); }
-    .alert-btn.danger:hover { background: var(--color-btn-danger-bg); color: var(--color-text-light); }
+    .alert-btn.danger:hover { color: var(--color-text-light); }
     /* Optional header row (Settings Header 541:20539) — title left, X dismiss
        right. Shown only when showModal is called with { dismissible: true };
        the title then lives here instead of in .alert-message. */
@@ -1037,14 +1036,14 @@
       cursor: pointer;
     }
     .icon-btn .gicon { width: 16px; height: 16px; display: block; }
-    .icon-btn:hover:not(:disabled) { background: var(--color-border-input); color: var(--color-text-light-2); }
+    .icon-btn:hover:not(:disabled) { color: var(--color-text-light-2); }
     .icon-btn:disabled { opacity: 0.4; cursor: default; } /* Disabled = Default fill @ .4 */
     .icon-btn.informed { background: var(--color-btn-primary-ghost); color: var(--color-accent-blue); }
-    .icon-btn.informed:hover:not(:disabled) { background: var(--color-btn-primary-bg); color: var(--color-text-light); }
+    .icon-btn.informed:hover:not(:disabled) { color: var(--color-text-light); }
     .icon-btn.hollow { background: transparent; }
-    .icon-btn.hollow:hover:not(:disabled) { background: var(--color-btn-hollow-hover); color: var(--color-text-light-2); }
+    .icon-btn.hollow:hover:not(:disabled) { color: var(--color-text-light-2); }
     .icon-btn.danger { background: var(--color-btn-danger-ghost); color: var(--color-accent-red); }
-    .icon-btn.danger:hover:not(:disabled) { background: var(--color-btn-danger-bg); color: var(--color-text-light-2); }
+    .icon-btn.danger:hover:not(:disabled) { color: var(--color-text-light-2); }
     /* Floating selection CTA — copy/reply the highlighted text, positioned
        over the selection (fixed, viewport coords). Buttons reuse .icon-btn. */
     .selection-cta { /* SelectedTextActions 507:40583 — r8 pill, bg/panel + rest-overlay tint, 5-layer elevation, flush hollow buttons */
@@ -1124,7 +1123,7 @@
       justify-content: center;
       cursor: pointer;
       color: var(--color-text-muted);
-      transition: background-color 0.25s ease, color 0.25s ease, filter 0.15s ease;
+      transition: background-color var(--dur-hover) var(--ease-state), color var(--dur-hover) var(--ease-state), filter var(--dur-hover) var(--ease-state);
     }
     .mcp-tile.enabled { background: var(--color-bg-input); color: var(--color-accent-blue); }
     .mcp-tile.auth { background: var(--color-accent-amber); color: var(--color-bg-panel); }
@@ -1204,7 +1203,7 @@
     /* Dropdown label (183:1070): layoutGrow 1 + LEFT — fills width, hugs left,
        so the chevron ::after pins to the right edge (not centered as a clump). */
     .select-btn > span { flex: 1; min-width: 0; text-align: left; }
-    .select-btn:hover:not(:disabled) { background: var(--color-border-input); color: var(--color-text-light-2); } /* state=hover 450:5444 */
+    .select-btn:hover:not(:disabled) { color: var(--color-text-light-2); } /* state=hover 450:5444 */
     .select-btn:disabled { opacity: 0.4; cursor: default; }
     .select-btn::after {
       content: "";
@@ -1290,12 +1289,12 @@
       line-height: 10px;
       cursor: pointer;
     }
-    .text-btn:hover:not(:disabled) { background: var(--color-border-input); color: var(--color-text-light-2); }
+    .text-btn:hover:not(:disabled) { color: var(--color-text-light-2); }
     .text-btn:disabled { opacity: 0.4; cursor: default; }
     .text-btn.informed { background: var(--color-btn-primary-ghost); color: var(--color-accent-blue); }
-    .text-btn.informed:hover:not(:disabled) { background: var(--color-btn-primary-bg); color: var(--color-text-light); }
+    .text-btn.informed:hover:not(:disabled) { color: var(--color-text-light); }
     .text-btn.danger { background: var(--color-btn-danger-ghost); color: var(--color-accent-red); }
-    .text-btn.danger:hover:not(:disabled) { background: var(--color-btn-danger-bg); color: var(--color-text-light); } /* Text/Danger/Hover 452:5746 = text-light #DDD (matches informed-hover pattern) */
+    .text-btn.danger:hover:not(:disabled) { color: var(--color-text-light); } /* Text/Danger/Hover 452:5746 = text-light #DDD (matches informed-hover pattern) */
     /* Text-size stepper — Figma "Text Size" 330:1547: one #333 pill (r10,
        24h), three 24x24 cells with 16px line icons. Minus/plus read
        --color-text-dimmer, the centre glyph --color-text-dimmest. */
@@ -1383,13 +1382,32 @@
     /* Uniform state-change animation on every interactive control.
        Late in the sheet so it wins same-specificity earlier transitions;
        .mcp-tile keeps its own tuned timing. */
-    .send-btn, .stop-btn, .icon-btn, .text-btn, .model-select,
+    .send-btn, .stop-btn, .icon-btn, .text-btn, .select-btn, .alert-btn, .model-select,
     .select-popup .option, .toggle, .toggle .knob,
     .paste-chip-x, .activity-log summary {
-      transition: background-color 0.15s var(--ease-state), color 0.15s var(--ease-state),
-                  border-color 0.15s var(--ease-state), opacity 0.15s var(--ease-state),
-                  transform 0.15s var(--ease-state), filter 0.15s var(--ease-state);
+      transition: background-color var(--dur-hover) var(--ease-state), color var(--dur-hover) var(--ease-state),
+                  border-color var(--dur-hover) var(--ease-state), opacity 0.15s var(--ease-state),
+                  transform 0.15s var(--ease-state), filter var(--dur-hover) var(--ease-state);
     }
+
+    /* Hover layer. Default buttons, dropdowns and dialog buttons rest on a
+       gradient laid over a colour (bg/panel + rest-overlay). Swapping that for a
+       plain colour cannot be interpolated, so the hover snapped. Instead the hover
+       colour is a layer under the content that fades in; the end colour is the
+       same as before, so the Figma hover states still match. The ghost variants
+       (informed, danger) and hollow use the same layer for one consistent fade. */
+    :where(.icon-btn, .text-btn, .select-btn, .alert-btn) { position: relative; }
+    .icon-btn, .text-btn, .select-btn, .alert-btn { isolation: isolate; --hover-fill: var(--color-border-input); }
+    .alert-btn { --hover-fill: var(--color-border-default); }
+    .icon-btn.informed, .text-btn.informed { --hover-fill: var(--color-btn-primary-bg); }
+    .icon-btn.danger, .text-btn.danger, .alert-btn.danger { --hover-fill: var(--color-btn-danger-bg); }
+    .icon-btn.hollow { --hover-fill: var(--color-btn-hollow-hover); }
+    .icon-btn::before, .text-btn::before, .select-btn::before, .alert-btn::before {
+      content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+      background: var(--hover-fill); opacity: 0; transition: opacity var(--dur-hover) var(--ease-state);
+    }
+    .icon-btn:hover:not(:disabled)::before, .text-btn:hover:not(:disabled)::before,
+    .select-btn:hover:not(:disabled)::before, .alert-btn:hover::before { opacity: 1; }
 
     /* Sign-in takeover — SignInScreen 524:4062. Full-screen takeover: a scrim
        (SignInScreen's two fills: bg/panel #232323 + overlay/lightbox #000 @95%)
@@ -1432,7 +1450,7 @@
     .signin-actions { display: flex; flex-direction: column; align-items: center; gap: 4px; } /* CENTER/CENTER */
     .signin-actions > .text-btn { width: 100%; }
     .signin-caption { font-size: calc(10px * var(--chat-text, 1)); line-height: calc(15px * var(--chat-text, 1)); color: var(--color-text-dim); text-align: center; } /* Message 524:5668 / Pt.1 524:5671 — #777 10/150% */
-    .signin-caption-u { text-decoration: underline; cursor: pointer; } /* "Claude Code" — opens the install modal (desktop app + Claude Code links) */
+    .signin-caption-u { text-decoration: underline; cursor: pointer; transition: color var(--dur-hover) var(--ease-state); } /* "Claude Code" — opens the install modal (desktop app + Claude Code links) */
     .signin-caption-u:hover { color: var(--color-text-light-2); }
     /* Runtime sign-in flow states (not in the Figma rest frame; preserved
        behavior): in-progress + error rows, hidden until the flow runs. */
@@ -1493,7 +1511,7 @@
       padding: 12px;
       background: transparent;
       border-radius: 12px;
-      transition: background 0.1s ease;
+      transition: background var(--dur-hover) var(--ease-state);
       width: 100%; /* fill the hugged card width so every row equalizes to
         the widest one (see .settings-card); box-sizing:border-box is
         already global (line ~81) so padding is included */
