@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.13.1 - 2026-12-04
+
+**Long chats are now shrunk in place instead of being restarted, so a long conversation no longer loses its history.**
 
 - Long chats are now shrunk in place with Claude's own compact step instead of being summarised into a new session. The conversation keeps its history, a failed or stopped message can no longer lose it, and it survives restarting After Effects.
 - Compaction starts earlier (at half the model's context window, at most 300K tokens) and uses the context window Claude reports for the model, not a guess.
