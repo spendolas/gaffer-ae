@@ -1216,11 +1216,12 @@
         // runJSXLoop progress folds onto the running tool pill (tooltip), not a
         // separate chat item. Everything else is a normal chat notice.
         if (msg.event === 'jsx_loop_progress') { updateLoopProgress(msg.message); return; }
-        // A compaction reset the daemon's session; drop our copy of the id so we
-        // stop echoing the dead one back (which would resurrect + re-compact the
-        // huge session every turn). The daemon refuses it too, but keep the
-        // panel's state honest.
-        if (msg.event === 'compacted') currentSessionId = null;
+        // The summarise-and-restart fallback resets the daemon's session (the
+        // event carries sessionId: null); drop our copy of the id so we stop
+        // echoing the dead one back, and save it so a reload does not bring it
+        // back. The daemon refuses it too, but keep the panel's state honest. An
+        // in-place compaction keeps the same session and sends no sessionId.
+        if (msg.event === 'compacted' && msg.sessionId === null) { currentSessionId = null; saveChat(); }
         showChatNotice(msg.message || msg.event);
         return;
       }

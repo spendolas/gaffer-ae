@@ -10,6 +10,7 @@ import * as telemetry from './telemetry.js';
 import { getConfigPath } from './config-path.js';
 import { newBridgeToken, writeBridgeToken, bridgeTokenPath } from './bridge-token.js';
 import { IssuedSessions, trackSessionIds } from './issued-sessions.js';
+import { CompactionStore } from './compaction.js';
 import { isModelAllowed } from './bridge-messages.js';
 import { dirname, join as pathJoin } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,8 @@ import { WS_PORT, MCP_PORT } from './ports.js';
 // replaced the running daemon's token.
 var bridgeToken = newBridgeToken();
 var issuedSessions = new IssuedSessions(pathJoin(dirname(getConfigPath()), 'issued-sessions.json'));
+// What a compaction must not lose across a daemon restart, next to the ledger above.
+var compactionStore = new CompactionStore(pathJoin(dirname(getConfigPath()), 'compaction-state.json'));
 var bridge = new PanelBridge(WS_PORT, {
   token: bridgeToken,
   sessions: issuedSessions,
@@ -63,8 +66,10 @@ bridge.start().then(() => {
 // the whole daemon: the model list is account-level state, so every panel's
 // handler shares it, and a sign-in or sign-out below invalidates it once.
 var modelCatalog = createGafferModelCatalog();
-var chatRegistry = createChatRegistry(() => trackSessionIds(new ChatHandler({
+var chatRegistry = createChatRegistry((key) => trackSessionIds(new ChatHandler({
   modelCatalog: modelCatalog,
+  compactionStore: compactionStore,
+  stateKey: key,
   onAuthError: async (socket) => {
     try {
       const bin = await findClaudeBinary();
