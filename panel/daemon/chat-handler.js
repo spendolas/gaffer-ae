@@ -10,11 +10,15 @@ import { mcpUrl } from './ports.js';
 import * as telemetry from './telemetry.js';
 import { newTurnState, observe, classify, userMessage as turnUserMessage, versionDetail, versionNotice, lockdownUnsupportedMessage, lockdownProbeFailedMessage } from './cli-contract.js';
 import {
-  buildChatArgs, buildCompactArgs, buildMcpConfig, readUserMcpServers, readUserSettings,
+  buildChatArgs, buildCompactArgs, buildInPlaceCompactArgs, buildMcpConfig, readUserMcpServers, readUserSettings,
   userSettingsPassthrough, writeMcpConfigFile, writeSettingsFile, removeMcpConfigFile,
   sweepChatTempFiles, ensureChatCwd, detectLockdownSupport,
   extractPastedImages, buildStreamJsonInput, isValidSessionId, isValidModelName,
 } from './chat-lockdown.js';
+import {
+  softCompactThreshold, contextWindowFromModelUsage, compactOutcome, compactionShrankEnough, compactionAllowed,
+  buildCompactInstruction, namesFromTranscript,
+} from './compaction.js';
 import { loadImageForModel } from './capture-image.js';
 import { normalizeSvgIconBuffer, MAX_ICON_BYTES } from './svg-icon.js';
 // Vendored shared module (panel/daemon/vendor, see CLAUDE.md): live model
@@ -592,6 +596,30 @@ export class ChatHandler {
     this.lastContextTokens = 0;
     this.compactedSummary = null;
     this.compacting = false;
+    // The compaction in flight (a promise), so the next turn waits for it
+    // instead of resuming a session that is being rewritten underneath it.
+    this._compactionPromise = null;
+    // Context count of the last compaction attempt that did not help (failed,
+    // did not shrink, or the next turn was still over the soft line); the next
+    // attempt waits for the context to grow past it (compactionAllowed).
+    this._failMarkCtx = null;
+    // Set by a successful in-place compaction; the turn that follows checks the
+    // context it really measured, because post_tokens alone has been wrong.
+    this._justCompacted = false;
+    // The model's real window as the CLI reported it, and for which model.
+    this._observedWindow = null;
+    this._observedWindowModel = null;
+    // State that must survive a daemon restart (see CompactionStore): the
+    // abandoned session id, the carried summary, the backoff mark, the window.
+    this._compactionStore = opts.compactionStore || null;
+    this._stateKey = opts.stateKey || 'unknown';
+    this._abandonedSessionId = null;
+    if (this._compactionStore) {
+      var saved = this._compactionStore.get(this._stateKey);
+      this._abandonedSessionId = saved.abandonedSessionId || null;
+      this.compactedSummary = saved.compactedSummary || null;
+      if (typeof saved.failMarkCtx === 'number') this._failMarkCtx = saved.failMarkCtx;
+    }
     this.claudeBin = null;
     this.envForSpawn = null;
     // The model catalog (vendored claude-model-catalog, see
@@ -622,6 +650,17 @@ export class ChatHandler {
     // Called with the socket when a turn fails because Claude is not signed in,
     // so the owner (index.js) can re-push the account card's auth status.
     this._onAuthError = opts.onAuthError || null;
+  }
+
+  _persistCompactionState() {
+    if (!this._compactionStore) return;
+    try {
+      this._compactionStore.set(this._stateKey, {
+        abandonedSessionId: this._abandonedSessionId,
+        compactedSummary: this.compactedSummary,
+        failMarkCtx: this._failMarkCtx,
+      });
+    } catch (e) { /* best effort */ }
   }
 
   // { version, source } of the binary the last lookup settled on, for logs
@@ -812,6 +851,14 @@ export class ChatHandler {
       return;
     }
 
+    // A compaction still running rewrites the session this turn would resume:
+    // wait for it (a cancel or a newer message still ends this turn at once;
+    // the compaction itself carries on and the next turn waits for it again).
+    if (this._compactionPromise) {
+      var compacted = await this._wait(this._compactionPromise);
+      if (compacted.cancelled || this._turnSeq !== seq) return;
+    }
+
     var promptPath = join(__dirname, '..', 'prompts', 'gaffer.md');
     var systemPrompt;
     try {
@@ -851,7 +898,10 @@ export class ChatHandler {
     this._lastRequestedModel = requestedModel;
     // The compaction gate reads the model's real context window (no more 1M
     // opt-in toggle — a model's window is just whatever it actually supports).
-    this._lastWindow = Math.max.apply(null, capability.contextWindows);
+    // The window the CLI reported for this model wins over the catalog's guess
+    // (a plan or a pinned older model may really have 200K).
+    if (this._observedWindowModel && this._observedWindowModel !== model) this._observedWindow = null;
+    this._lastWindow = this._observedWindow || Math.max.apply(null, capability.contextWindows);
     var EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
     var turnEffort = effort && EFFORTS.indexOf(effort) !== -1 && capability.efforts.indexOf(effort) !== -1 ? effort : null;
 
@@ -893,6 +943,10 @@ export class ChatHandler {
     if (msg.newConversation) {
       this.sessionId = null;
       this._abandonedSessionId = null;
+      // Clear chat also forgets a summary that was waiting for the next session.
+      this.compactedSummary = null;
+      this._failMarkCtx = null;
+      this._persistCompactionState();
     }
     // sessionIdForTurn forces fresh on newConversation (Clear chat); otherwise
     // resolveSessionId refuses the just-abandoned id so a fresh (summarized)
@@ -903,10 +957,9 @@ export class ChatHandler {
     if (this.sessionId && !isValidSessionId(this.sessionId)) this.sessionId = null;
     var sessionId = sessionIdForTurn(msg.newConversation, panelSessionId, this.sessionId, this._abandonedSessionId);
     if (!sessionId) this.sessionId = null; // honor the reset even if the panel re-sent the old id
-    // Latch is one-shot: once we've gone fresh past the abandoned id, forget it.
-    if (this._abandonedSessionId && (panelSessionId === this._abandonedSessionId || !sessionId)) {
-      this._abandonedSessionId = null;
-    }
+    // The abandoned-id latch stays until a fresh session has actually been
+    // adopted (the result handler clears it): a first turn that fails or is
+    // stopped must not let the next turn resume the abandoned session.
     if (sessionId) this.sessionId = sessionId;
 
     var env = augmentedEnv();
@@ -944,8 +997,10 @@ export class ChatHandler {
 
     // The carried-forward summary of a compacted session goes in the system
     // prompt (as quoted data) of the fresh session, not in the user turn.
+    // The summary is kept until a turn that carried it has produced a session
+    // (the result handler clears it): a first turn that fails, is stopped or
+    // is retried must not lose the whole conversation.
     var carriedSummary = !sessionId ? this.compactedSummary : null;
-    if (carriedSummary) this.compactedSummary = null;
 
     var cwd, mcpConfigPath, settingsPath = null;
     try {
@@ -1123,11 +1178,9 @@ export class ChatHandler {
       // cost and no benefit. See docs/2026-09-07-session-cost-investigation.md
       // (root cause 2). To revisit, prune only in a way that never rewrites an
       // already-cached prefix; session-pruner.js stays as the reference impl.
-      // If the session is approaching the context wall, summarize it now in
-      // the background so the next user turn can start fresh with continuity.
-      if (this.sessionId && shouldCompactSession(this.lastContextTokens, this._lastWindow) && !this.compacting) {
-        this._compactSession(socket);
-      }
+      // If the session has grown past the soft line, shrink it in place now,
+      // in the background; the next turn waits for it before it resumes.
+      this._maybeCompact(socket);
     });
 
     child.on('error', (err) => {
@@ -1210,7 +1263,20 @@ export class ChatHandler {
       // echoes the dead id, and an overflowed session would hit the same wall.
       // What the failure was is decided once, at process close, by classify().
       var isErrorResult = event.is_error === true;
-      if (!isErrorResult && isValidSessionId(event.session_id)) this.sessionId = event.session_id;
+      if (!isErrorResult && isValidSessionId(event.session_id)) {
+        this.sessionId = event.session_id;
+        // A session now exists past the compaction fallback: the carried
+        // summary is part of its history and the abandoned id can go.
+        if (this._abandonedSessionId && event.session_id !== this._abandonedSessionId) {
+          this._abandonedSessionId = null;
+          this.compactedSummary = null;
+          this._persistCompactionState();
+        }
+      }
+      if (!isErrorResult) {
+        var observed = contextWindowFromModelUsage(event.modelUsage, this._lastModel);
+        if (observed) { this._observedWindow = observed; this._observedWindowModel = this._lastModel; this._lastWindow = observed; }
+      }
       // NOTE: lastContextTokens is intentionally NOT set here. The `result`
       // event's usage is CUMULATIVE across the whole turn (every tool
       // round-trip's cache reads summed), which over-counts the real window on a
@@ -1251,14 +1317,165 @@ export class ChatHandler {
     }
   }
 
+  // The compaction gate, run once at the end of every successful turn.
+  _maybeCompact(socket) {
+    if (!this.sessionId || this.compacting) return;
+    var ctx = this.lastContextTokens, win = this._lastWindow;
+    // The first turn after a compaction: post_tokens said it shrank, but the
+    // CLI's own number for the next request is what counts (on one measured
+    // Haiku session the next request was still 172K after a "157K -> 2.5K"
+    // compaction). Still over the soft line means it did not help.
+    if (this._justCompacted) {
+      this._justCompacted = false;
+      if (ctx >= softCompactThreshold(win)) {
+        console.log('Gaffer compact: the compaction did not shrink what the next turn sends (' + ctx + ' tokens), backing off');
+        this._failMarkCtx = ctx;
+        this._persistCompactionState();
+      }
+    }
+    if (!compactionAllowed(ctx, win, this._failMarkCtx === null ? null : { ctx: this._failMarkCtx })) return;
+    var self = this;
+    var p = this._compactInPlace(socket).then(function () {}, function (e) {
+      console.error('Gaffer compact error: ' + (e && e.message ? e.message : e));
+    }).then(function () {
+      if (self._compactionPromise === p) self._compactionPromise = null;
+    });
+    this._compactionPromise = p;
+  }
+
+  // Shrinks the live session with the CLI's own /compact (same session id, see
+  // compaction.js). Resolves when it is over, whatever the outcome; never
+  // rejects. On a failure or a compaction that did not shrink, the past-the-wall
+  // case falls back to the summarise-and-restart path.
+  _compactInPlace(socket) {
+    var self = this;
+    return new Promise(function (resolve) {
+      var resumingId = self.sessionId;
+      var ctx = self.lastContextTokens;
+      if (!self.claudeBin || !isValidSessionId(resumingId)) { resolve(); return; }
+      var observed = self._observedWindow;
+      var model = compactionSummarizerModel(self._lastModel, ctx, function (id) {
+        if (observed) return { contextWindows: [observed] };
+        return (self.liveModelCapabilities && self.liveModelCapabilities[id]) || modelCapability(id, null);
+      });
+      if (!model) {
+        console.log('Gaffer compact: skipped: ' + (self._lastModel || 'unknown model')
+          + ' cannot re-read ' + ctx + ' tokens, and we never compact on another model');
+        self._failMarkCtx = ctx;
+        self._persistCompactionState();
+        resolve();
+        return;
+      }
+      self.compacting = true;
+      console.log('Gaffer compact: /compact in place on ' + model + ' at ' + ctx + ' tokens (window ' + self._lastWindow + ')');
+      if (socket && socket.readyState === 1) {
+        socket.send(JSON.stringify({
+          type: 'chat_event',
+          event: 'compacting',
+          message: 'Summarizing older messages to keep this conversation fast and cheap…',
+        }));
+      }
+      var finish = function (outcome) {
+        self.compacting = false;
+        if (outcome.ok && compactionShrankEnough(outcome.postTokens, self._lastWindow)) {
+          console.log('Gaffer compact: done ' + outcome.preTokens + ' -> ' + outcome.postTokens + ' tokens in ' + outcome.durationMs + ' ms');
+          self.lastContextTokens = outcome.postTokens;
+          self._failMarkCtx = null;
+          self._justCompacted = true;
+          self._persistCompactionState();
+          if (socket && socket.readyState === 1) {
+            // No sessionId: the session is the same one, the panel keeps its id.
+            socket.send(JSON.stringify({ type: 'chat_event', event: 'compacted', message: 'Conversation compacted. Continuing where you left off.' }));
+          }
+          resolve();
+          return;
+        }
+        console.log('Gaffer compact: ' + (outcome.ok ? 'did not shrink enough (' + outcome.postTokens + ' tokens)' : 'failed: ' + String(outcome.error).slice(0, 200)));
+        if (outcome.ok) self.lastContextTokens = outcome.postTokens;
+        self._failMarkCtx = ctx;
+        self._persistCompactionState();
+        // Past the wall (hard line) with the in-place route closed: the old
+        // summarise-and-restart path is the last resort before an overflow.
+        if (ctx >= compactThreshold(self._lastWindow) && self.sessionId === resumingId) {
+          self._compactSession(socket).then(resolve, resolve);
+          return;
+        }
+        if (socket && socket.readyState === 1) {
+          socket.send(JSON.stringify({
+            type: 'chat_event',
+            event: 'compact_failed',
+            message: 'Could not compact conversation, context will reset on overflow.',
+          }));
+        }
+        resolve();
+      };
+
+      var cwd, settingsPath = null;
+      try {
+        cwd = ensureChatCwd();
+        var passthrough = userSettingsPassthrough(self._readUserSettings());
+        if (passthrough) settingsPath = writeSettingsFile(passthrough);
+      } catch (e) { settingsPath = null; }
+      var args, child;
+      try {
+        args = buildInPlaceCompactArgs({ model: model, sessionId: resumingId, settingsPath: settingsPath });
+        child = self._spawn(self.claudeBin, args, {
+          cwd: cwd || ensureChatCwd(),
+          stdio: ['pipe', 'pipe', 'pipe'],
+          env: self.envForSpawn,
+          windowsHide: true,
+        });
+      } catch (e) {
+        removeMcpConfigFile(settingsPath);
+        console.error('Gaffer compact error: ' + e.message);
+        finish({ ok: false, error: e.message });
+        return;
+      }
+      var events = [], buffer = '', done = false;
+      var take = function (line) {
+        if (!line.trim()) return;
+        try { events.push(JSON.parse(line)); } catch (e) { /* not an event */ }
+      };
+      child.stdout.on('data', function (chunk) {
+        buffer += chunk.toString();
+        var lines = buffer.split('\n');
+        buffer = lines.pop();
+        lines.forEach(take);
+      });
+      child.stderr.on('data', function (chunk) {
+        console.error('Gaffer compact stderr:', chunk.toString().substring(0, 200));
+      });
+      var end = function (outcome) {
+        if (done) return;
+        done = true;
+        removeMcpConfigFile(settingsPath);
+        finish(outcome);
+      };
+      child.on('close', function (code) {
+        if (buffer.trim()) take(buffer);
+        end(code === 0 ? compactOutcome(events) : { ok: false, error: 'claude exited with code ' + code });
+      });
+      child.on('error', function (err) { end({ ok: false, error: err.message }); });
+      // The names come from what the agent actually did (the transcript), not
+      // from the model's memory of it. Best effort.
+      child.stdin.write(buildCompactInstruction(namesFromTranscript(cwd, resumingId)));
+      child.stdin.end();
+    });
+  }
+
   // Summarize the current session in the background and store the result so
   // the next user turn can start a fresh session without losing continuity.
   // We re-use --resume so claude has the full context to summarize, then
   // null out the sessionId so the next turn starts new.
   _compactSession(socket) {
-    if (!this.claudeBin) return;
+    var self0 = this;
+    return new Promise(function (resolve) { self0._compactSessionRun(socket, resolve); });
+  }
+
+  _compactSessionRun(socket, resolve) {
+    if (!this.claudeBin) { resolve(); return; }
     var resumingId = this.sessionId;
-    if (!isValidSessionId(resumingId)) return;
+    if (!isValidSessionId(resumingId)) { resolve(); return; }
     // Summarize on the model that led the conversation, or not at all — never
     // silently on another model (see compactionSummarizerModel).
     var self = this;
@@ -1271,6 +1488,7 @@ export class ChatHandler {
       // the session continues until the context-overflow path resets it.
       console.log('Gaffer compact: skipped: ' + (this._lastModel || 'unknown model')
         + ' cannot re-read ' + this.lastContextTokens + ' tokens, and we never summarize on another model');
+      resolve();
       return;
     }
     this.compacting = true;
@@ -1304,6 +1522,7 @@ export class ChatHandler {
       this.compacting = false;
       removeMcpConfigFile(settingsPath);
       console.error('Gaffer compact error: ' + e.message);
+      resolve();
       return;
     }
     var out = '';
@@ -1327,6 +1546,10 @@ export class ChatHandler {
         this._abandonedSessionId = resumingId;
         this.sessionId = null;
         this.lastContextTokens = 0;
+        this._failMarkCtx = null;
+        // Persisted: a daemon restart before the next turn must neither resume
+        // the abandoned session nor forget the summary.
+        this._persistCompactionState();
         if (socket && socket.readyState === 1) {
           socket.send(JSON.stringify({
             type: 'chat_event',
@@ -1346,11 +1569,13 @@ export class ChatHandler {
           }));
         }
       }
+      resolve();
     });
     child.on('error', (err) => {
       removeMcpConfigFile(settingsPath);
       this.compacting = false;
       console.error('Gaffer compact error:', err.message);
+      resolve();
     });
   }
 

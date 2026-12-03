@@ -49,7 +49,8 @@ export function assertLockdown(args, opts) {
   assert.equal(count(args, '--strict-mcp-config'), 1, 'exactly one --strict-mcp-config');
   assert.equal(count(args, '--setting-sources'), 1, 'exactly one --setting-sources');
   assert.equal(value(args, '--setting-sources'), '', 'no settings source may load');
-  assert.equal(count(args, '--disable-slash-commands'), 1);
+  assert.equal(count(args, '--disable-slash-commands'), opts.slashCommands ? 0 : 1,
+    opts.slashCommands ? 'only the /compact call may leave slash commands enabled' : 'slash commands stay disabled');
   assert.equal(count(args, '--dangerously-skip-permissions'), 1, 'bypass stays by design');
   // one --settings is allowed: Gaffer's own 0600 file holding only the few user
   // settings the chat child needs to reach the API (env, apiKeyHelper, ...)

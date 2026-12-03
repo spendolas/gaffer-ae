@@ -34,8 +34,14 @@ import { lockdownMissingFlags } from './cli-contract.js';
 // Options every restricted spawn carries, in the order the CLI wants them. The
 // value-less variadic option (--tools "") is followed by another option, never
 // by a free-standing token.
-function lockdownArgs() {
-  return ['--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands'];
+// opts.slashCommands: leave --disable-slash-commands out. Only the in-place
+// compaction call does that, because /compact is a slash command; it still
+// carries every other restriction, and its stdin is only ever the /compact line
+// Gaffer writes itself.
+function lockdownArgs(opts) {
+  var args = ['--tools', '', '--strict-mcp-config', '--setting-sources', ''];
+  if (!(opts && opts.slashCommands)) args.push('--disable-slash-commands');
+  return args;
 }
 
 // Longest summary carried into a new session. It rides on the command line
@@ -107,6 +113,21 @@ export function buildCompactArgs(ctx) {
   checkSession(ctx.sessionId);
   var args = ['-p', '--model', ctx.model, resumeArg(ctx.sessionId), '--dangerously-skip-permissions']
     .concat(lockdownArgs());
+  if (ctx.settingsPath) args.push('--settings', ctx.settingsPath);
+  return args;
+}
+
+// Argument list for the in-place compaction call: `/compact <instruction>` on
+// stdin, resuming the live session. The same restrictions as every other spawn
+// (no tools, no MCP server, no settings sources, the settings pass-through
+// file) except --disable-slash-commands, without which the CLI answers "/compact
+// isn't available in this environment." The output is stream-json so the
+// caller can read compact_boundary and the failure status.
+export function buildInPlaceCompactArgs(ctx) {
+  checkModel(ctx.model);
+  checkSession(ctx.sessionId);
+  var args = ['-p', '--model', ctx.model, resumeArg(ctx.sessionId), '--output-format', 'stream-json', '--verbose',
+    '--dangerously-skip-permissions'].concat(lockdownArgs({ slashCommands: true }));
   if (ctx.settingsPath) args.push('--settings', ctx.settingsPath);
   return args;
 }

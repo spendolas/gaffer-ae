@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Long chats are now shrunk in place with Claude's own compact step instead of being summarised into a new session. The conversation keeps its history, a failed or stopped message can no longer lose it, and it survives restarting After Effects.
+- Compaction starts earlier (at half the model's context window, at most 300K tokens) and uses the context window Claude reports for the model, not a guess.
+- A compaction that fails or does not help is no longer retried after every message.
+
 ## v0.13.0 - 2026-11-30
 
 **New chat tiles fill the message box and wait for you to send. New installs start on Sonnet, and controls fade smoothly on hover.**
