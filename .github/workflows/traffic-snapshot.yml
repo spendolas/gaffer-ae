@@ -42,7 +42,12 @@ jobs:
           views=$(gh api "repos/${{ github.repository }}/traffic/views")
           # Release download counts (installs vs updates). This endpoint is
           # public; it only runs under TRAFFIC_PAT because this step sets it.
-          releases=$(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" | jq -s 'add // []')
+          # Keep only the fields the snapshot uses. Full release objects (bodies,
+          # author blocks, asset URLs) pushed the --argjson value past the
+          # per-argument size limit ("Argument list too long", 2026-12-07).
+          releases=$(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
+            | jq -s 'add // [] | map({tag_name, prerelease, draft,
+                assets: [.assets[] | {name, download_count}]})')
           timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           jq -nc \
             --arg ts "$timestamp" \
