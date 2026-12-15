@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Gaffer now runs on Node.js v24.24.0, the latest security release of the 24 line. The update downloads the new runtime once.
+
 ## v0.13.1 - 2026-12-04
 
 **Long chats are now shrunk in place instead of being restarted, so a long conversation no longer loses its history.**

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const pins = JSON.parse(readFileSync(fileURLToPath(new URL('../panel/daemon/runtime-pins.json', import.meta.url)), 'utf8'));
-const V = 'v24.22.3';
+const V = 'v24.24.0';
 
 test('top level shape: only "node"', () => {
   assert.deepEqual(Object.keys(pins), ['node']);
@@ -26,25 +26,25 @@ test('signing identities', () => {
 
 const expected = {
   'darwin-x64': {
-    archive: 'node-v24.22.3-darwin-x64.tar.gz',
-    archiveSha256: '977614af0504c81045e7fd85596dbca0e5f951b96681516dadafedcca8c447f7',
-    member: 'node-v24.22.3-darwin-x64/bin/node',
-    binaryBytes: 125755312,
-    binarySha256: '796184b9a19ed300b1ba7cd0f7e49558fee9fc0f05080bb036025490a5a2edf3',
+    archive: 'node-v24.24.0-darwin-x64.tar.gz',
+    archiveSha256: '584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272',
+    member: 'node-v24.24.0-darwin-x64/bin/node',
+    binaryBytes: 126295280,
+    binarySha256: '2e7ddcf69ddc3c213d7bf1e9d01cfa979e8b2d55473968f74c3f2f8d7de987b1',
   },
   'darwin-arm64': {
-    archive: 'node-v24.22.3-darwin-arm64.tar.gz',
-    archiveSha256: 'ff6e17d4874b76d272212b908cc020d6e815fba5a6c7eaaa06add725840307fd',
-    member: 'node-v24.22.3-darwin-arm64/bin/node',
-    binaryBytes: 122586000,
-    binarySha256: 'ba7073582822078d8c90bca3facacc46690bc5366fab4b815aeef9148cd6e854',
+    archive: 'node-v24.24.0-darwin-arm64.tar.gz',
+    archiveSha256: 'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14',
+    member: 'node-v24.24.0-darwin-arm64/bin/node',
+    binaryBytes: 122846176,
+    binarySha256: '83f766c7d54f39f0f8f99bf6ae4364c1db505399c2fb270155d3d975d2789c37',
   },
   'win-x64': {
-    archive: 'node-v24.22.3-win-x64.zip',
-    archiveSha256: 'e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f',
-    member: 'node-v24.22.3-win-x64/node.exe',
-    binaryBytes: 93944648,
-    binarySha256: '86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6',
+    archive: 'node-v24.24.0-win-x64.zip',
+    archiveSha256: '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc',
+    member: 'node-v24.24.0-win-x64/node.exe',
+    binaryBytes: 91081032,
+    binarySha256: '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e',
   },
 };
 
@@ -61,7 +61,7 @@ for (const [plat, want] of Object.entries(expected)) {
 test('every real hash is 64 lowercase hex; the only placeholder is the arm64 binary hash', () => {
   for (const [plat, p] of Object.entries(pins.node.platforms)) {
     assert.match(p.archiveSha256, /^[0-9a-f]{64}$/, plat + ' archiveSha256');
-    if (p.binarySha256 === 'ba7073582822078d8c90bca3facacc46690bc5366fab4b815aeef9148cd6e854') assert.equal(plat, 'darwin-arm64');
+    if (p.binarySha256 === '83f766c7d54f39f0f8f99bf6ae4364c1db505399c2fb270155d3d975d2789c37') assert.equal(plat, 'darwin-arm64');
     else assert.match(p.binarySha256, /^[0-9a-f]{64}$/, plat + ' binarySha256');
   }
 });
