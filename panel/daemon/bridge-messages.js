@@ -72,6 +72,7 @@ var SCHEMAS = {
   list_mcps: bare('list_mcps'),
   list_models: bare('list_models'),
   auth_status: bare('auth_status'),
+  usage_limits: bare('usage_limits'),
   sign_out: bare('sign_out'),
   cancel_sign_in: bare('cancel_sign_in'),
   get_share_usage_stats: bare('get_share_usage_stats'),

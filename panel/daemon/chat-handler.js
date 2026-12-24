@@ -650,6 +650,10 @@ export class ChatHandler {
     // Called with the socket when a turn fails because Claude is not signed in,
     // so the owner (index.js) can re-push the account card's auth status.
     this._onAuthError = opts.onAuthError || null;
+    // Called when a chat process has ended, whatever the outcome (a refused
+    // turn is exactly when the usage limits matter), so the owner can refresh
+    // the panel's usage ring.
+    this._onTurnEnd = opts.onTurnEnd || null;
   }
 
   _persistCompactionState() {
@@ -1105,6 +1109,9 @@ export class ChatHandler {
       if (buffer.trim()) handleLine(buffer);
       // A spawn failure already reported itself from the 'error' handler.
       if (child._spawnErrored) return;
+      if (typeof this._onTurnEnd === 'function') {
+        try { this._onTurnEnd(); } catch (e) { /* the usage refresh is best-effort */ }
+      }
 
       // Exactly one outcome per turn. A user cancel (SIGTERM) is not a failure
       // and is never classified; it ends with chat_done as before.

@@ -146,10 +146,10 @@ const px = (v) => parseFloat(v);
   check('lightbox #000@.95', lb.style['background-color'], 'rgba(0, 0, 0, 0.95)');
 }
 
-// ── Status cluster + MCP tiles (Status 24 star, tiles) ──
+// ── Status cluster + MCP tiles (usage button, tiles) ──
 {
   const wrap = byId('empty', 'statusWrap');
-  if (wrap) check('status square 24', Math.round(wrap.rect.w), 24);
+  if (wrap) check('usage button 28', Math.round(wrap.rect.w), 28);
   const notice = byCls('notice-error', 'chat-notice');
   check('notice text muted', notice.style['color'], /rgb\(170, 170, 170\)|rgb\(136, 136, 136\)/);
 }

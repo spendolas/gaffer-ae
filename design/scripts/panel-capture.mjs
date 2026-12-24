@@ -191,8 +191,6 @@ window.__audit = (function () {
     'disconnected': function () {
       reset();
       document.getElementById('led').className = 'led';
-      var wrap = document.getElementById('statusWrap');
-      if (wrap) wrap.title = 'Disconnected';
     },
     // DOM-forced states (reachable without synthetic input).
     'disabled': function () {

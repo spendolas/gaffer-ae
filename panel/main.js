@@ -237,9 +237,12 @@
 
   // ── Status ──
 
+  var statusText = 'Starting...'; // what the star's colour means, for the hover label and popup
+
   function setStatus(state, text) {
     ledEl.className = 'led' + (state === 'connected' ? ' connected' : state === 'starting' ? ' starting' : '');
-    if (statusWrapEl) statusWrapEl.title = text || state; // star-only status: text is the tooltip
+    statusText = text || state;
+    renderUsage(); // the popup repeats the star and its status in words
     // Figma InputRow state matrix: offline shows a bare panel-colored
     // button + "Gaffer" placeholder; connected shows the italic prompt.
     var offline = state !== 'connected';
@@ -249,6 +252,100 @@
     // Custom placeholder span (behind the textarea), not the native attribute.
     if (chatPlaceholderEl) chatPlaceholderEl.textContent = offline ? 'Gaffer' : 'Ask Gaffer...';
     updateChatEnabled();
+  }
+
+  // ── Claude usage: ring around the status star, details in a popup ──
+  // The rules and geometry are pure and live in usage-state.js.
+
+  var usageData = null;   // last usage the daemon sent, null = none
+  var usagePopupEl = document.getElementById('usagePopup');
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  // Updates paths in place, so a colour change fades instead of snapping.
+  function drawRing(svg, spec, v) {
+    var p = GafferUsage.ringPaths(spec, v);
+    if (!svg.firstChild) {
+      ['track', 'fill', 'marker-gap', 'marker'].forEach(function (cls) {
+        ['fiveHour', 'weekly'].forEach(function (half) {
+          var el = document.createElementNS(SVG_NS, 'path');
+          el.setAttribute('data-half', half);
+          el.setAttribute('data-part', cls);
+          svg.appendChild(el);
+        });
+      });
+    }
+    for (var i = 0; i < svg.childNodes.length; i++) {
+      var el = svg.childNodes[i];
+      var part = el.getAttribute('data-part'), half = p[el.getAttribute('data-half')];
+      el.setAttribute('d', half[part === 'marker-gap' ? 'marker' : part] || '');
+      el.setAttribute('class', part + (part === 'fill' && half.state !== 'ok' ? ' ' + half.state : ''));
+    }
+  }
+
+  function usageView() { return GafferUsage.view(usageData, Date.now()); }
+
+  function usagePopupOpen() { return !!usagePopupEl && usagePopupEl.classList.contains('visible'); }
+
+  function connectionText() {
+    if (ledEl.classList.contains('connected')) return 'After Effects connected';
+    if (ledEl.classList.contains('starting')) return 'After Effects starting';
+    return 'After Effects disconnected';
+  }
+
+  function renderUsage() {
+    if (typeof GafferUsage === 'undefined' || !usagePopupEl) return;
+    var v = usageView();
+    var set = function (id, text) { document.getElementById(id).textContent = text; };
+    drawRing(document.getElementById('usageMini'), GafferUsage.MINI, v);
+    drawRing(document.getElementById('usageLarge'), GafferUsage.LARGE, v);
+    set('usagePlan', v.plan);
+    set('usageMessage', v.message);
+    document.getElementById('usageBody').hidden = !v.hasData;
+    document.getElementById('usageKey').hidden = !(v.fiveHour && v.fiveHour.elapsed != null) && !(v.weekly && v.weekly.elapsed != null);
+    set('usagePct5h', v.fiveHour ? v.fiveHour.percent : '-');
+    set('usageReset5h', v.fiveHour ? v.fiveHour.resets : '-');
+    set('usagePctWeek', v.weekly ? v.weekly.percent : '-');
+    set('usageResetWeek', v.weekly ? v.weekly.resets : '-');
+    set('usageAge', v.age);
+    set('usageConn', connectionText());
+    document.getElementById('usageDialStar').className = ledEl.className;
+    document.getElementById('usageConnStar').className = ledEl.className;
+  }
+
+  // The daemon answers from memory when its last read is under a minute old.
+  function requestUsage() {
+    if (ws && ws.readyState === 1) {
+      try { ws.send(JSON.stringify({ type: 'usage_limits' })); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function toggleUsagePopup(open) {
+    if (!usagePopupEl || open === usagePopupOpen()) return;
+    renderUsage();
+    usagePopupEl.classList.toggle('visible', open);
+    statusWrapEl.classList.toggle('open', open);
+    statusWrapEl.setAttribute('aria-expanded', String(open));
+    if (open) {
+      // Sit just above the bar, wherever the MCP drawer has pushed it.
+      usagePopupEl.style.bottom = (window.innerHeight - statusWrapEl.getBoundingClientRect().top + 4) + 'px';
+      requestUsage();
+    }
+  }
+
+  if (statusWrapEl && usagePopupEl) {
+    statusWrapEl.addEventListener('click', function (e) {
+      e.preventDefault(); // inside <summary>
+      toggleUsagePopup(!usagePopupOpen());
+    });
+    document.addEventListener('mousedown', function (e) {
+      if (!usagePopupEl.contains(e.target) && !statusWrapEl.contains(e.target)) toggleUsagePopup(false);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') toggleUsagePopup(false); });
+    window.addEventListener('resize', function () { toggleUsagePopup(false); });
+    window.addEventListener('focus', requestUsage);
+    setInterval(requestUsage, 5 * 60000);
+    // Times and pace move on by themselves between reads.
+    setInterval(renderUsage, 30000);
   }
 
   // Chat input/send are enabled only once both the daemon is connected AND
@@ -1268,6 +1365,7 @@
         return;
       }
       if (msg.type === 'auth_status') { renderAuth(msg); return; }
+      if (msg.type === 'usage_limits') { usageData = msg.usage || null; renderUsage(); return; }
       if (msg.type === 'share_usage_stats') {
         shareUsageStats = !!msg.enabled;
         var suEl = document.getElementById('setShareUsageStats');
@@ -1383,6 +1481,7 @@
     // daemon reading the credential directly for model discovery, which is
     // still deferred behind the explicit Settings "Allow".
     try { ws.send(JSON.stringify({ type: 'auth_status' })); } catch (e) { /* ignore */ }
+    requestUsage();
     // The empty state shows the Settings model control, which stays hidden until
     // the catalog arrives: ask once per connect instead of waiting for Settings.
     emptyCatalogAsked = false;
@@ -2549,6 +2648,8 @@
       // renderAuth({}) = unknown (spinner), {loggedIn:true,...} = signed-in,
       // {loggedIn:false} = signed-out. No daemon round-trip.
       window.__gaffer.renderAuth = renderAuth;
+      // Usage review hook: force any usage payload (null = no data) and the popup.
+      window.__gaffer.setUsage = function (usage, open) { usageData = usage; renderUsage(); toggleUsagePopup(!!open); };
       // Update-CTA review hook: set the confirmed-available release version so
       // the update-available state can be captured without hitting the network.
       window.__gaffer.setUpdateAvailable = function (version) {
@@ -3639,7 +3740,9 @@
     });
   }
   wireSpell(statusWrapEl, function () {
-    return 'Gaffer ' + (statusWrapEl.title || 'starting').toLowerCase();
+    // Connected: the usage in short. Otherwise the star is the news.
+    if (ledEl.classList.contains('connected') && typeof GafferUsage !== 'undefined') return usageView().label;
+    return 'Gaffer ' + statusText.toLowerCase();
   });
   wireSpell(clearBtnEl, function () { return clearBtnEl.title || 'Clear chat'; });
   wireSpell(document.getElementById('reloadBtn'), function () {
@@ -4268,6 +4371,10 @@
   // ── Start ──
   if (typeof GafferIcons !== 'undefined') {
     ledEl.innerHTML = GafferIcons.star;
+    if (usagePopupEl) {
+      document.getElementById('usageDialStar').innerHTML = GafferIcons.star;
+      document.getElementById('usageConnStar').innerHTML = GafferIcons.star;
+    }
     sendBtnEl.appendChild(icon('up'));
     stopBtnEl.appendChild(icon('stop'));
     clearBtnEl.appendChild(icon('brush'));

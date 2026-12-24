@@ -132,6 +132,15 @@ export function buildInPlaceCompactArgs(ctx) {
   return args;
 }
 
+// Argument list for the usage-limits read (usage-limits.js): no user message is
+// ever sent, only a control request on stdin, so no model turn runs. The same
+// restrictions as every other spawn all the same.
+export function buildUsageArgs(ctx) {
+  var args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'].concat(lockdownArgs());
+  if (ctx && ctx.settingsPath) args.push('--settings', ctx.settingsPath);
+  return args;
+}
+
 // ---- MCP config ---------------------------------------------------------
 
 function ownKey(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }

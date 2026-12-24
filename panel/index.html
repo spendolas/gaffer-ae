@@ -1012,13 +1012,56 @@
       flex: 1 1 auto;
       min-width: 0;
     }
-    .status-square {
-      width: 24px;
-      height: 24px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    /* Usage ring (Figma 991:41068): the icon button's own tile, a 16px ring
+       drawn with the icons' 1px line, and the status star at its centre. */
+    .icon-btn.usage-btn { padding: 0; }
+    .usage-btn .led { position: absolute; left: 50%; top: 50%; margin: -4px 0 0 -4px; transform: scale(0.62); }
+    .usage-ring { display: block; width: 28px; height: 28px; stroke-linecap: round; }
+    .usage-ring .track { stroke: var(--color-border-input); }
+    .usage-ring .fill { stroke: var(--color-text-dimmer); }
+    .usage-ring .marker { stroke: var(--color-text-muted); }
+    .usage-ring .marker-gap { stroke: var(--color-border-input); stroke-width: 3; } /* = the hover tile behind it */
+    .usage-ring path { transition: stroke var(--dur-hover) var(--ease-state), opacity var(--dur-hover) var(--ease-state); }
+    /* Pace markers stay out of the resting bar */
+    .usage-btn .marker, .usage-btn .marker-gap { opacity: 0; }
+    .usage-btn:hover .marker, .usage-btn:hover .marker-gap,
+    .usage-btn.open .marker, .usage-btn.open .marker-gap { opacity: 1; }
+    .usage-btn:hover .track, .usage-btn.open .track { stroke: var(--color-bg-panel); }
+    .usage-btn:hover .fill, .usage-btn.open .fill { stroke: var(--color-text-muted); }
+    .usage-btn.open::before { opacity: 1; }
+    .usage-ring.large { width: 96px; height: 96px; stroke-width: 9; }
+    .usage-ring.large .track { stroke: var(--color-bg-input); }
+    .usage-ring.large .fill { stroke: var(--color-accent-blue); }
+    .usage-ring.large .marker { stroke-width: 2; }
+    .usage-ring.large .marker-gap { stroke: var(--color-bg-panel); stroke-width: 6; }
+    .usage-ring .fill.fast, .usage-btn:hover .fill.fast, .usage-btn.open .fill.fast { stroke: var(--color-accent-amber); }
+    .usage-ring .fill.full, .usage-btn:hover .fill.full, .usage-btn.open .fill.full { stroke: var(--color-accent-red); }
+    /* Popup: same surface, elevation and entrance as .selection-cta */
+    .usage-popup {
+      position: fixed; left: 8px; bottom: 40px; z-index: 200; width: 248px; max-width: calc(100% - 16px);
+      display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: 12px;
+      background: linear-gradient(var(--color-btn-rest-overlay), var(--color-btn-rest-overlay)), var(--color-bg-panel);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.29), 0 5px 6px rgba(0,0,0,0.26), 0 10px 8px rgba(0,0,0,0.15), 0 18px 9px rgba(0,0,0,0.04), 0 28px 10px rgba(0,0,0,0.01);
+      opacity: 0; visibility: hidden; transform: translateY(4px) scale(0.97); transform-origin: left bottom;
+      transition: opacity 120ms ease-out, transform 120ms ease-out, visibility 120ms;
     }
+    .usage-popup.visible { opacity: 1; visibility: visible; transform: none; }
+    .usage-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .usage-title { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--color-text-light); }
+    .usage-text { font-size: 12px; line-height: 16px; color: var(--color-text-light); }
+    .usage-pct { font-size: 16px; line-height: 21px; font-weight: 600; color: var(--color-text-light); }
+    .usage-hint { font-size: 10px; line-height: 15px; color: var(--color-text-dimmer); white-space: nowrap; }
+    /* Equal sides keep the dial centred whatever the text widths are */
+    .usage-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+    .usage-side.right { align-items: flex-end; }
+    #usageBody { gap: 0; }
+    .usage-dial { position: relative; flex: 0 0 96px; }
+    .usage-dial .led { position: absolute; left: 44px; top: 44px; transform: scale(2.25); }
+    .usage-key { display: flex; align-items: center; gap: 6px; }
+    .usage-key i { width: 2px; height: 8px; border-radius: 1px; background: var(--color-text-muted); }
+    .usage-conn { display: flex; align-items: center; gap: 6px; }
+    .usage-conn-star { width: 12px; height: 12px; padding: 2px; }
+    .usage-conn-star .led { display: block; }
     .activity-more {
       display: inline-flex;
       align-items: center;
@@ -1727,9 +1770,11 @@
   <details class="activity-log" open>
     <summary>
       <span class="activity-status">
-        <span id="statusWrap" class="status-square" title="Starting..." data-fig="241:2282">
-          <span id="led" class="led" data-fig="191:1268"></span>
-        </span>
+        <!-- Usage ring around the After Effects status star; opens #usagePopup -->
+        <button type="button" id="statusWrap" class="icon-btn usage-btn" aria-label="Claude usage and After Effects status" aria-haspopup="dialog" aria-expanded="false" aria-controls="usagePopup">
+          <svg id="usageMini" class="usage-ring" viewBox="0 0 28 28" fill="none" aria-hidden="true"></svg>
+          <span id="led" class="led"></span>
+        </button>
         <button id="clearBtn" class="icon-btn" title="Clear chat" data-fig="191:1264"></button>
         <button id="reloadBtn" class="icon-btn" title="Reload panel" data-fig="191:1266"></button>
         <button id="settingsBtn" class="icon-btn" title="Settings" data-fig="432:4316"></button>
@@ -1756,6 +1801,31 @@
     <div id="lastResult" class="value" hidden></div>
     </div>
   </details>
+
+  <!-- Claude usage popup (Figma 991:41297), opened from the ring in the bar -->
+  <div class="usage-popup" id="usagePopup" role="dialog" aria-label="Claude usage" data-fig="991:41297">
+    <div class="usage-row"><span class="usage-title">Claude usage</span><span id="usagePlan" class="usage-hint"></span></div>
+    <div id="usageMessage" class="usage-text"></div>
+    <div id="usageBody" class="usage-row">
+      <div class="usage-side">
+        <span id="usagePct5h" class="usage-pct"></span><span class="usage-text">5-hour</span>
+        <span class="usage-hint">Resets</span><span id="usageReset5h" class="usage-hint"></span>
+      </div>
+      <div class="usage-dial">
+        <svg id="usageLarge" class="usage-ring large" viewBox="0 0 96 96" fill="none" aria-hidden="true"></svg>
+        <span id="usageDialStar" class="led"></span>
+      </div>
+      <div class="usage-side right">
+        <span id="usagePctWeek" class="usage-pct"></span><span class="usage-text">Weekly</span>
+        <span class="usage-hint">Resets</span><span id="usageResetWeek" class="usage-hint"></span>
+      </div>
+    </div>
+    <div id="usageKey" class="usage-key usage-hint"><i></i><span>Marker shows how much time has passed</span></div>
+    <div class="usage-row">
+      <span class="usage-conn usage-hint"><span class="usage-conn-star"><span id="usageConnStar" class="led"></span></span><span id="usageConn"></span></span>
+      <span id="usageAge" class="usage-hint"></span>
+    </div>
+  </div>
 
   <div class="drop-overlay" id="dropOverlay" data-fig="191:1275"><span>Drop here</span><span id="dropIcon" class="gicon"></span></div>
   <div class="img-lightbox tk-anim" id="imgLightbox" hidden data-fig="191:1276"><img class="tk-card"></div>
@@ -1961,6 +2031,7 @@
   <script src="lib/safe-markdown.js"></script>
   <script src="icons.js"></script>
   <script src="update-state.js"></script>
+  <script src="usage-state.js"></script>
   <script src="daemon-launch.js"></script>
   <script src="bridge-auth.js"></script>
   <script src="main.js"></script>

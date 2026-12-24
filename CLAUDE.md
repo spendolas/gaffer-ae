@@ -52,6 +52,7 @@ gaffer/
 │   ├── index.html, main.js   # Chat UI + WebSocket client + auto-start + settings/update UI
 │   ├── daemon-launch.js       # Pure launch logic: resolveDaemonLaunch, cleanDaemonEnv, launch notices
 │   ├── bridge-auth.js         # Panel side of the connection handshake (HMAC gate, token path); tested from daemon/test
+│   ├── usage-state.js         # Pure logic for the usage ring and popup (pace, wording, ring geometry), tested from daemon/test
 │   ├── update-state.js        # Pure update-check logic (GitHub Releases), tested from daemon/test
 │   ├── host.jsx
 │   ├── version.json           # {version, commit}: release version; packaged copies carry the full release SHA
@@ -61,6 +62,7 @@ gaffer/
 │   │   ├── bridge-token.js, bridge-messages.js, issued-sessions.js  # connection token + proofs, incoming-message schemas, issued chat session ids
 │   │   ├── queue.js, safety.js
 │   │   ├── chat-handler.js, claude-binary.js
+│   │   ├── usage-limits.js        # 5-hour and weekly plan usage via the CLI's get_usage control request (no model turn)
 │   │   ├── runtime-pins.json      # Single source of truth: Node version, URLs, SHA-256s, sizes, signing identities
 │   │   ├── fetch-runtime.sh, fetch-runtime.ps1  # Download, verify and swap in the pinned runtime (installers, updaters)
 │   │   ├── start.sh, start.ps1    # ExtendScript-route launchers, mirror resolveDaemonLaunch

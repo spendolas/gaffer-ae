@@ -104,6 +104,7 @@ export class PanelBridge {
     this.onChatCancel = null;
     this.onListMcps = null;
     this.onListModels = null;
+    this.onUsageLimits = null;
     this.onGetShareUsageStats = null;
     this.onSetShareUsageStats = null;
     // Fired when the panel registry drops to zero — the real-world moment
@@ -360,6 +361,7 @@ export class PanelBridge {
             return;
           }
           if (msg.type === 'auth_status') { if (this.onAuthStatus) this.onAuthStatus(socket); return; }
+          if (msg.type === 'usage_limits') { if (this.onUsageLimits) this.onUsageLimits(socket); return; }
           if (msg.type === 'sign_in') { if (this.onSignIn) this.onSignIn(msg, socket); return; }
           if (msg.type === 'sign_out') { if (this.onSignOut) this.onSignOut(socket); return; }
           if (msg.type === 'cancel_sign_in') { if (this.onCancelSignIn) this.onCancelSignIn(); return; }

@@ -3,6 +3,7 @@ import { Queue } from './queue.js';
 import { startMcpServer } from './mcp-server.js';
 import { ChatHandler, augmentedEnv, createGafferModelCatalog } from './chat-handler.js';
 import { createChatRegistry } from './chat-registry.js';
+import { createUsageReader } from './usage-limits.js';
 import { authStatus, authIdentityFromDisk, signIn, signOut } from './auth.js';
 import { findClaudeBinary } from './claude-binary.js';
 import { maxSourceMtime, readVersionSignature, isDevInstall, shouldReload } from './dev-reload.js';
@@ -66,10 +67,28 @@ bridge.start().then(() => {
 // the whole daemon: the model list is account-level state, so every panel's
 // handler shares it, and a sign-in or sign-out below invalidates it once.
 var modelCatalog = createGafferModelCatalog();
+// Plan usage (5-hour and weekly limits) is account-level state too: one reader
+// for every panel, forgotten on sign-in and sign-out.
+var usageReader = createUsageReader({ findClaudeBinary: findClaudeBinary, env: augmentedEnv });
+function sendUsage(send, opts) {
+  usageReader.read(opts).then((usage) => {
+    // null = this read failed; the panel keeps what it has and shows its age.
+    if (usage) send({ type: 'usage_limits', usage: usage });
+  });
+}
+bridge.onUsageLimits = (socket) => sendUsage((m) => {
+  if (socket && socket.readyState === 1) socket.send(JSON.stringify(m));
+});
+// The account may have changed: drop the old numbers everywhere, then read anew.
+function resetUsage() {
+  usageReader.invalidate();
+  bridge.broadcast({ type: 'usage_limits', usage: null });
+}
 var chatRegistry = createChatRegistry((key) => trackSessionIds(new ChatHandler({
   modelCatalog: modelCatalog,
   compactionStore: compactionStore,
   stateKey: key,
+  onTurnEnd: () => sendUsage((m) => bridge.broadcast(m), { force: true }),
   onAuthError: async (socket) => {
     try {
       const bin = await findClaudeBinary();
@@ -195,6 +214,8 @@ bridge.onSignIn = async (msg, socket) => {
   // resets its own Retry state.
   modelCatalog.invalidate();
   chatRegistry.each((h) => h.invalidateModelCache());
+  resetUsage();
+  if (r.ok) sendUsage((m) => bridge.broadcast(m), { force: true });
   if (socket.readyState === 1) {
     socket.send(JSON.stringify({ type: 'sign_in_done', ok: r.ok, error: r.error }));
     if (r.ok && r.status) sendAuthStatus(socket, r.status);
@@ -210,6 +231,7 @@ bridge.onSignOut = async (socket) => {
   // Signed out — clear the cached catalog so it can't leak to a later account.
   modelCatalog.invalidate();
   chatRegistry.each((h) => h.invalidateModelCache());
+  resetUsage();
   if (r.ok) sendAuthStatus(socket, { loggedIn: false });
   else sendAuthStatus(socket, await authStatus(bin, { env: env })); // logout failed → report real state
 };
