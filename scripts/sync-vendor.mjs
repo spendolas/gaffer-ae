@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MODULES, vendorDir, findSource } from './vendor-sources.mjs';
+import { MODULES, vendorDir, findSource, accountLicense } from './vendor-sources.mjs';
 
 const only = process.argv[2];
 const mods = MODULES.filter((m) => !only || m.name === only);
@@ -29,5 +29,7 @@ for (const mod of mods) {
   const dest = vendorDir(mod.name);
   fs.rmSync(dest, { recursive: true, force: true });
   execFileSync(process.execPath, [path.join(src, 'scripts', 'vendor.mjs'), dest], { stdio: 'inherit', windowsHide: true });
+  const license = path.join(dest, 'LICENSE');
+  fs.writeFileSync(license, accountLicense(fs.readFileSync(license, 'utf8')));
 }
 process.exit(missing ? 1 : 0);

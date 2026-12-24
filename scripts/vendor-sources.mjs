@@ -7,7 +7,9 @@
 //
 // Rule: change a module in its own repo (npm test, commit), then run
 // `npm run sync-vendor` in panel/daemon and commit the vendor dir. Never edit
-// the vendored copy; test/vendored-modules.test.mjs fails on drift.
+// the vendored copy; test/vendored-modules.test.mjs fails on drift. One
+// exception: the LICENSE copyright line names the GitHub account here, whatever
+// the module's own repo says (accountLicense, applied by sync-vendor).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,6 +20,13 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const MODULES = [
   { name: 'claude-model-catalog', env: 'CLAUDE_MODEL_CATALOG_DIR' }, // model discovery (fetch-only)
 ];
+
+// The license text with the copyright holder replaced by the account name.
+export function accountLicense(text) {
+  const out = text.replace(/^(Copyright \(c\) [\d\u2013-]+ ).+?(\. All rights reserved\.)/, '$1spendolas$2');
+  if (!/^Copyright \(c\) [\d\u2013-]+ spendolas\. /.test(out)) throw new Error('unexpected LICENSE copyright line');
+  return out;
+}
 
 export function vendorDir(name) {
   return path.join(REPO, 'panel', 'daemon', 'vendor', name);

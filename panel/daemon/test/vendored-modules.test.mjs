@@ -10,7 +10,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { MODULES, vendorDir, findSource } from '../../../scripts/vendor-sources.mjs';
+import { MODULES, vendorDir, findSource, accountLicense } from '../../../scripts/vendor-sources.mjs';
+import { tmpDir } from './tmp.mjs';
 
 const EXPECT = {
   'claude-model-catalog': {
@@ -58,10 +59,17 @@ for (const mod of MODULES) {
       t.skip('canonical repo not on disk (set ' + mod.env + ' to check drift)');
       return;
     }
+    // LICENSE differs on purpose, in the copyright line only: check it here,
+    // then hand the module's own check a copy with the original LICENSE.
+    const original = fs.readFileSync(path.join(src, 'LICENSE'), 'utf8');
+    assert.equal(fs.readFileSync(path.join(dir, 'LICENSE'), 'utf8'), accountLicense(original));
+    const copy = path.join(tmpDir('gaffer-vendored-'), mod.name);
+    fs.cpSync(dir, copy, { recursive: true });
+    fs.writeFileSync(path.join(copy, 'LICENSE'), original);
     let out = '';
     let ok = true;
     try {
-      out = execFileSync(process.execPath, [path.join(src, 'scripts', 'check-vendored.mjs'), dir],
+      out = execFileSync(process.execPath, [path.join(src, 'scripts', 'check-vendored.mjs'), copy],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     } catch (e) {
       ok = false;
