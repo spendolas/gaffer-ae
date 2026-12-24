@@ -17,6 +17,10 @@ const REQUEST_ID = 'gaffer-usage';
 const TIMEOUT_MS = 20000;
 // A panel may ask on every focus; answers this young are served from memory.
 const FRESH_MS = 60000;
+// Claude Code replays its own stored answer for a minute before it asks the
+// server again (measured on 2.1.304 and 2.1.355), so a read right after a chat
+// turn can predate the turn. readAfterTurn() reads once more after this long.
+const CLI_CACHE_MS = 62000;
 const PLANS = ['pro', 'max', 'team', 'enterprise'];
 
 // { used: 0..1, resetsAt: ms or null, warn } or null when the window is absent.
@@ -33,6 +37,14 @@ function parseWindow(win, limit) {
   };
 }
 
+// When the server produced the numbers (the CLI may be replaying a stored
+// answer), or `now` when it does not say. Never in the future.
+function producedAt(rl, now) {
+  var b = rl.seven_day_breakdown;
+  var t = b && typeof b.as_of === 'string' ? Date.parse(b.as_of) : NaN;
+  return isFinite(t) ? Math.min(t, now) : now;
+}
+
 // The `get_usage` answer reduced to what the panel shows. null when the shape
 // is not usable at all. available:false = this account has no plan limits (API
 // key, Bedrock, Vertex). A plan whose numbers could not be read is a failed
@@ -44,6 +56,7 @@ export function parseUsage(res, now) {
   if (!res.rate_limits_available) return out;
   var rl = res.rate_limits;
   if (!rl || typeof rl !== 'object') return null;
+  out.fetchedAt = producedAt(rl, now);
   var limits = Array.isArray(rl.limits) ? rl.limits : [];
   var byKind = (kind) => limits.find((l) => l && l.kind === kind);
   out.fiveHour = parseWindow(rl.five_hour, byKind('session'));
@@ -118,7 +131,8 @@ export function createUsageReader(opts) {
   };
   var detect = opts.detectLockdownSupport || detectLockdownSupport;
   var now = opts.now || Date.now;
-  var last = null, inFlight = null, epoch = 0;
+  var setTimer = opts.setTimer || setTimeout;
+  var last = null, inFlight = null, epoch = 0, followUp = null;
 
   async function fetchUsage() {
     try {
@@ -133,7 +147,7 @@ export function createUsageReader(opts) {
     }
   }
 
-  return {
+  var reader = {
     read: function (o) {
       if (!(o && o.force) && last && now() - last.fetchedAt < FRESH_MS) return Promise.resolve(last);
       if (inFlight) return inFlight;
@@ -148,6 +162,23 @@ export function createUsageReader(opts) {
       inFlight = p;
       return p;
     },
-    invalidate: function () { epoch++; last = null; inFlight = null; },
+    // Read now, and once more later if that answer is from before the turn
+    // ended. onUsage gets each successful read.
+    readAfterTurn: function (onUsage) {
+      var endedAt = now();
+      clearTimeout(followUp);
+      return reader.read({ force: true }).then((usage) => {
+        if (!usage) return;
+        onUsage(usage);
+        if (!usage.available || usage.fetchedAt >= endedAt) return;
+        clearTimeout(followUp);
+        followUp = setTimer(() => {
+          reader.read({ force: true }).then((u) => { if (u) onUsage(u); });
+        }, Math.max(1000, Math.min(CLI_CACHE_MS, usage.fetchedAt + CLI_CACHE_MS - now())));
+        if (followUp && followUp.unref) followUp.unref();
+      });
+    },
+    invalidate: function () { epoch++; last = null; inFlight = null; clearTimeout(followUp); },
   };
+  return reader;
 }

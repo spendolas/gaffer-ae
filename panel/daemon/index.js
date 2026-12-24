@@ -88,7 +88,7 @@ var chatRegistry = createChatRegistry((key) => trackSessionIds(new ChatHandler({
   modelCatalog: modelCatalog,
   compactionStore: compactionStore,
   stateKey: key,
-  onTurnEnd: () => sendUsage((m) => bridge.broadcast(m), { force: true }),
+  onTurnEnd: () => { usageReader.readAfterTurn((usage) => bridge.broadcast({ type: 'usage_limits', usage: usage })); },
   onAuthError: async (socket) => {
     try {
       const bin = await findClaudeBinary();

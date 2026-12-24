@@ -55,7 +55,7 @@ test('the panel may ask with a bare usage_limits message', () => {
 
 // A fake claude: answers the control request (in two chunks), then exits.
 function harness(opts = {}) {
-  const h = { spawned: 0, written: [], clock: 0, reply: opts.reply || (() => answer()) };
+  const h = { spawned: 0, written: [], timers: [], clock: 0, reply: opts.reply || (() => answer()) };
   h.reader = createUsageReader({
     findClaudeBinary: async () => '/fake/claude',
     env: () => ({}),
@@ -63,6 +63,7 @@ function harness(opts = {}) {
     detectLockdownSupport: async () => ({ ok: opts.supported !== false }),
     timeoutMs: opts.timeoutMs || 1000,
     now: () => h.clock,
+    setTimer: (fn, ms) => { h.timers.push({ fn, ms }); },
     spawn: () => {
       h.spawned++;
       const child = new EventEmitter();
@@ -121,4 +122,32 @@ test('reader: an answer from before a sign-in or sign-out is dropped', async () 
   assert.equal(await old, null);
   assert.ok(await h.reader.read());
   assert.equal(h.spawned, 2);
+});
+
+test("age: the server's own timestamp counts, never a future one", () => {
+  const at = (iso) => parseUsage(answer({ seven_day_breakdown: { as_of: iso } }), 100000).fetchedAt;
+  assert.equal(at('1970-01-01T00:00:40Z'), 40000);
+  assert.equal(at('1970-01-01T01:00:00Z'), 100000);
+  assert.equal(at('soon'), 100000);
+});
+
+test('after a turn: an answer from before the turn ended is read once more, when the CLI asks again', async () => {
+  let asOf = '1970-01-01T00:01:10Z';
+  const h = harness({ reply: () => answer({ seven_day_breakdown: { as_of: asOf } }) });
+  h.clock = 100000;
+  const got = [];
+  await h.reader.readAfterTurn((u) => got.push(u.fetchedAt));
+  assert.deepEqual(got, [70000]);
+  assert.deepEqual(h.timers.map((t) => t.ms), [32000]);
+  h.clock = 132000; asOf = '1970-01-01T00:02:12Z';
+  h.timers[0].fn();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(got, [70000, 132000]);
+  assert.equal(h.timers.length, 1, 'one follow-up only');
+});
+
+test('after a turn: a fresh answer needs no second read', async () => {
+  const h = harness();
+  await h.reader.readAfterTurn(() => {});
+  assert.equal(h.timers.length, 0);
 });

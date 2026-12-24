@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The status star at the bottom left now sits inside a small ring that shows your Claude usage: the left half is the 5-hour limit, the right half is the week. A half turns amber when that limit will probably run out before it resets, and red when it is reached. The star still shows whether After Effects is connected.
-- Click the ring for the details: how much of each limit is used, when it resets, and whether your usage will last at the current pace. It updates after every message. Accounts that use an API key have no plan limits, so the ring stays empty.
+- Click the ring for the details: how much of each limit is used, when it resets, and whether your usage will last at the current pace. It updates within about a minute of each message. Accounts that use an API key have no plan limits, so the ring stays empty.
 - Gaffer now runs on Node.js v24.24.0, the latest security release of the 24 line. The update downloads the new runtime once.
 
 ## v0.13.1 - 2026-12-04
