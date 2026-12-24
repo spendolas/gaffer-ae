@@ -333,6 +333,9 @@
   }
 
   if (statusWrapEl && usagePopupEl) {
+    // A mouse click must not take focus: a later key press (Escape) would then
+    // mark the button as keyboard-focused.
+    statusWrapEl.addEventListener('mousedown', function (e) { e.preventDefault(); });
     statusWrapEl.addEventListener('click', function (e) {
       e.preventDefault(); // inside <summary>
       toggleUsagePopup(!usagePopupOpen());

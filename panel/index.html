@@ -1028,7 +1028,8 @@
     .usage-btn.open .marker, .usage-btn.open .marker-gap { opacity: 1; }
     .usage-btn:hover .track, .usage-btn.open .track { stroke: var(--color-bg-panel); }
     .usage-btn:hover .fill, .usage-btn.open .fill { stroke: var(--color-text-muted); }
-    .usage-btn.open::before { opacity: 1; }
+    .usage-btn.open::before, .usage-btn:focus-visible::before { opacity: 1; }
+    .usage-btn:focus-visible { outline: none; } /* keyboard focus = the hover tile, not the browser's blue outline */
     .usage-ring.large { width: 96px; height: 96px; stroke-width: 9; }
     .usage-ring.large .track { stroke: var(--color-bg-input); }
     .usage-ring.large .fill { stroke: var(--color-accent-blue); }
