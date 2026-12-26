@@ -167,11 +167,12 @@ bridge.onAuthMcp = async (msg, socket) => {
 
 let activeSignIn = null;
 let signInInFlight = false;
-function sendAuthStatus(socket, s, claudeAvailable) {
+// signOut: true marks the status that ends a sign-out the panel is waiting for.
+function sendAuthStatus(socket, s, claudeAvailable, signOut) {
   if (socket && socket.readyState === 1)
     socket.send(JSON.stringify({ type: 'auth_status', loggedIn: s.loggedIn,
       email: s.email, orgName: s.orgName, plan: s.subscriptionType, authMethod: s.authMethod,
-      claudeAvailable: claudeAvailable }));
+      claudeAvailable: claudeAvailable, signOut: signOut }));
 }
 // The on-connect account card reads identity straight from disk/keychain
 // (single-digit ms) instead of spawning `claude auth status --json` (~500ms on
@@ -225,15 +226,15 @@ bridge.onSignIn = async (msg, socket) => {
 bridge.onSignOut = async (socket) => {
   let bin;
   try { bin = await findClaudeBinary(); }
-  catch (e) { sendAuthStatus(socket, { loggedIn: null }); return; }
+  catch (e) { sendAuthStatus(socket, { loggedIn: null }, false, true); return; }
   const env = augmentedEnv();
   const r = await signOut(bin, { env: env });
   // Signed out — clear the cached catalog so it can't leak to a later account.
   modelCatalog.invalidate();
   chatRegistry.each((h) => h.invalidateModelCache());
   resetUsage();
-  if (r.ok) sendAuthStatus(socket, { loggedIn: false });
-  else sendAuthStatus(socket, await authStatus(bin, { env: env })); // logout failed → report real state
+  if (r.ok) sendAuthStatus(socket, { loggedIn: false }, undefined, true);
+  else sendAuthStatus(socket, await authStatus(bin, { env: env }), undefined, true); // logout failed → report real state
 };
 bridge.onCancelSignIn = () => { if (activeSignIn) { activeSignIn.cancel(); activeSignIn = null; } signInInFlight = false; };
 

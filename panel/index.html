@@ -1469,8 +1469,10 @@
     .signin-card.instant { transition: none; }
     /* Tri-state: pending spinner vs the sign-in gate. .signin-modal sets display:flex,
        which overrides the bare [hidden], so an explicit [hidden] rule is required. */
-    .signin-pending { display: flex; align-items: center; justify-content: center; }
+    .signin-pending { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
     .signin-pending[hidden] { display: none; }
+    .signin-pending .signin-sub { order: 9; } /* below the dots, which carry order 8 */
+    .signin-sub[hidden] { display: none; }
     .signin-modal[hidden] { display: none; }
     /* ModalContainer 524:4040 — r16, pad4 gap4, NO fill: its bg/input fill is
        hidden in Figma (visible:false), so the card sits straight on the scrim.
@@ -1706,8 +1708,10 @@
          past a grace window) holds the takeover so the persisted chat is never
          shown as a definitive "signed in and working" view before the daemon
          confirms. Cross-fades to the gate (signed out) or reveals chat (signed in). -->
-    <div id="signInPending" class="signin-pending" hidden aria-hidden="true">
-      <span class="typing-indicator"><i></i><i></i><i></i></span>
+    <div id="signInPending" class="signin-pending" hidden role="status">
+      <span class="typing-indicator" aria-hidden="true"><i></i><i></i><i></i></span>
+      <!-- Shown while a sign-out runs (Figma 993:42369) -->
+      <span id="signOutLabel" class="signin-sub" hidden>Signing out…</span>
     </div>
     <div class="signin-modal" data-fig="524:4040">
       <div class="signin-body" data-fig="524:4041">

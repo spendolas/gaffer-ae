@@ -124,3 +124,22 @@ test('wiring: loaded before main.js, and main.js asks on connect and handles the
   assert.ok(main.includes("msg.type === 'usage_limits'"));
   assert.ok(/function onBridgeTrusted[\s\S]*?requestUsage\(\)/.test(main));
 });
+
+test('limitMessage: names the limit and its reset, never a past one', () => {
+  assert.equal(U.limitMessage({ type: 'five_hour', resetsAt: NOW + 130 * 60000 }, NOW),
+    '5-hour limit reached. Chat is back in 2h 10m, and you can carry on from here.');
+  assert.match(U.limitMessage({ type: 'seven_day', resetsAt: NOW + 3 * DAY }, NOW), /^Weekly limit reached\. Chat is back [A-Z][a-z]{2} /);
+  assert.match(U.limitMessage({ type: 'seven_day_opus', resetsAt: null }, NOW), /pick another model/);
+  assert.equal(U.limitMessage({ type: null, resetsAt: NOW - 1 }, NOW), 'Usage limit reached. You can carry on from here once it resets.');
+});
+
+test('nearLimit: from 90%, once per window, again in the next one', () => {
+  const u = (used, resetsAt) => ({ available: true, fetchedAt: NOW, fiveHour: win(0.2, HOUR), weekly: { used, resetsAt, warn: false } });
+  assert.equal(U.nearLimit(u(0.89, NOW + HOUR), NOW, null).toasts.length, 0);
+  assert.equal(U.nearLimit(u(1, NOW + HOUR), NOW, null).toasts.length, 0, 'a reached limit is not nearly used up');
+  const first = U.nearLimit(u(0.9, NOW + HOUR), NOW, null);
+  assert.equal(first.toasts.join('|'), 'Weekly limit 90% used. Resets in 1h.');
+  assert.equal(U.nearLimit(u(0.95, NOW + HOUR + 2000), NOW, first.seen).toasts.length, 0, 'a reset that moved by seconds');
+  assert.equal(U.nearLimit(u(0.92, NOW + 7 * DAY), NOW, first.seen).toasts.length, 1);
+  assert.equal(U.nearLimit(null, NOW, first.seen).toasts.length, 0);
+});

@@ -312,6 +312,17 @@
     document.getElementById('usageConnStar').className = ledEl.className;
   }
 
+  // Which limit windows were already announced survives a panel reload.
+  function warnNearLimit() {
+    if (typeof GafferUsage === 'undefined') return;
+    var seen = null;
+    try { seen = JSON.parse(localStorage.getItem('gafferLimitWarned')); } catch (e) { /* none */ }
+    var near = GafferUsage.nearLimit(usageData, Date.now(), seen);
+    if (!near.toasts.length) return;
+    try { localStorage.setItem('gafferLimitWarned', JSON.stringify(near.seen)); } catch (e) { /* private mode */ }
+    near.toasts.forEach(function (text) { showToast('warning', text, { duration: 10000 }); });
+  }
+
   // The daemon answers from memory when its last read is under a minute old.
   function requestUsage() {
     if (ws && ws.readyState === 1) {
@@ -357,7 +368,7 @@
   // must NOT lock the chat out.
   function updateChatEnabled() {
     var connected = ledEl.classList.contains('connected');
-    var ok = connected && authLoggedIn !== false;
+    var ok = connected && authLoggedIn !== false && !signingOut;
     var hasContent = chatInputEl.value.trim().length > 0 || replyQuotes.length > 0;
     // Custom placeholder shows only while the field is truly empty (matches
     // native placeholder semantics: any character, incl. a space, hides it).
@@ -463,6 +474,43 @@
     if (authPendingTimeoutTimer) { clearTimeout(authPendingTimeoutTimer); authPendingTimeoutTimer = null; }
     authPendingTimedOut = false;
   }
+  // Signing out takes the CLI a few seconds. The chat stays covered until the
+  // daemon reports the outcome (an auth_status marked signOut); any other
+  // auth_status in between still reads the old sign-in and is ignored.
+  var signingOut = false;
+  var signOutTimer = null;
+  var signOutUnconfirmed = false; // next resolved status tells whether it worked
+  var signInConfirming = false;   // a sign-in finished; the next status confirms it
+  function startSignOut() {
+    if (!ws || ws.readyState !== 1) { showToast('error', SIGN_OUT_FAILED); return; }
+    signingOut = true;
+    clearTimeout(signOutTimer);
+    // Longer than the daemon's own limits (15s logout, then a status check).
+    signOutTimer = setTimeout(function () {
+      abandonSignOut();
+      sendWs({ type: 'auth_status' });
+    }, 40000);
+    // Cover at once, before Settings closes, so the chat never shows through.
+    var card = document.getElementById('signInCard');
+    card.classList.add('instant');
+    applyAuthGate();
+    void card.offsetWidth;
+    card.classList.remove('instant');
+    updateChatEnabled();
+    sendWs({ type: 'sign_out' });
+  }
+  // The outcome never came (timeout, or the daemon went away): back to "unknown"
+  // so the next auth_status decides.
+  function abandonSignOut() {
+    if (!signingOut) return;
+    clearTimeout(signOutTimer);
+    signingOut = false;
+    signOutUnconfirmed = true;
+    authLoggedIn = null;
+    applyAuthGate();
+  }
+  var SIGN_OUT_FAILED = 'Couldn’t sign out. Please try again.';
+
   function applyAuthGate() {
     var card = document.getElementById('signInCard');
     if (!card) return;
@@ -473,6 +521,14 @@
     var signedIn = authLoggedIn === true && claudeAvailable !== false;
     var blocked = authLoggedIn === false || claudeAvailable === false || authPendingTimedOut;
     var isPending = !signedIn && !blocked; // authLoggedIn still unknown (null), and not yet timed out
+    document.getElementById('signOutLabel').hidden = !signingOut;
+    if (signingOut) {
+      card.hidden = false;
+      card.classList.add('visible');
+      if (modal) modal.hidden = true;
+      if (pending) pending.hidden = false;
+      return;
+    }
     card.hidden = false;
     card.classList.toggle('visible', !signedIn); // cover the chat unless confirmed signed-in
     if (modal) modal.hidden = !blocked;          // sign-in gate once actually blocked OR timed out
@@ -481,6 +537,12 @@
     if (isPending) { armAuthSpinnerDefer(); armAuthPendingTimeout(); }
   }
   function renderAuth(s) {
+    if (signingOut) {
+      if (!s || !s.signOut) return;
+      clearTimeout(signOutTimer);
+      signingOut = false;
+      signOutUnconfirmed = true;
+    }
     lastAuth = s || {};
     authLoggedIn = (typeof s.loggedIn === 'boolean') ? s.loggedIn : null;
     if (typeof s.claudeAvailable === 'boolean') claudeAvailable = s.claudeAvailable;
@@ -489,6 +551,11 @@
     // re-arms fresh.
     if (authLoggedIn === true || authLoggedIn === false) { clearAccountSpinnerDefer(); clearAuthSpinnerDefer(); clearAuthPendingTimeout(); }
     applyAuthGate();
+    if (authLoggedIn !== null) {
+      if (authLoggedIn && signOutUnconfirmed) showToast('error', SIGN_OUT_FAILED);
+      else if (authLoggedIn && signInConfirming) showToast('success', 'Signed in');
+      signOutUnconfirmed = signInConfirming = false;
+    }
     // The account identity now lives in the Settings modal's CLI card (fed from
     // lastAuth via syncSettings); refresh it if the modal is open.
     if (typeof settingsModalEl !== 'undefined' && settingsModalEl && tkOpen(settingsModalEl)) syncSettings();
@@ -1309,7 +1376,7 @@
         return;
       }
       if (msg.type === 'chat_error') {
-        showChatError(msg.error);
+        showChatError(msg.error, msg.limit);
         return;
       }
       if (msg.type === 'chat_event') {
@@ -1368,7 +1435,7 @@
         return;
       }
       if (msg.type === 'auth_status') { renderAuth(msg); return; }
-      if (msg.type === 'usage_limits') { usageData = msg.usage || null; renderUsage(); return; }
+      if (msg.type === 'usage_limits') { usageData = msg.usage || null; renderUsage(); warnNearLimit(); return; }
       if (msg.type === 'share_usage_stats') {
         shareUsageStats = !!msg.enabled;
         var suEl = document.getElementById('setShareUsageStats');
@@ -1386,6 +1453,8 @@
         document.getElementById('signInProgress').hidden = true;
         var sic2 = document.getElementById('signInClaude'); if (sic2) sic2.disabled = false;
         var sico2 = document.getElementById('signInConsole'); if (sico2) sico2.disabled = false;
+        signInConfirming = !!msg.ok;
+        signOutUnconfirmed = false;
         if (!msg.ok) { var e = document.getElementById('signInError'); e.hidden = false;
           e.textContent = msg.error === 'timeout' ? 'Sign-in timed out — try again.'
             : msg.error === 'cancelled' ? '' : ('Sign-in failed: ' + (msg.error || 'unknown')); }
@@ -1483,6 +1552,7 @@
     // its own credential (no Keychain prompt observed) — distinct from the
     // daemon reading the credential directly for model discovery, which is
     // still deferred behind the explicit Settings "Allow".
+    abandonSignOut(); // a new connection never hears the end of an old sign-out
     try { ws.send(JSON.stringify({ type: 'auth_status' })); } catch (e) { /* ignore */ }
     requestUsage();
     // The empty state shows the Settings model control, which stays hidden until
@@ -2961,19 +3031,23 @@
     showToast(d[0], d[1]);
   });
 
-  function showChatError(error) {
+  // limit: set when Claude refused the turn because a usage limit is reached.
+  function showChatError(error, limit) {
     var el = document.getElementById('currentResponse');
     if (!el) startAssistantMessage();
     el = document.getElementById('currentResponse');
     removeTyping(el);
     el.className += ' error';
     playReplySound('error');
-    el.textContent += '\n[Error: ' + error + ']';
+    if (limit) error = GafferUsage.limitMessage(limit, Date.now());
+    if (limit) el.textContent += (el.textContent ? '\n' : '') + error;
+    else el.textContent += '\n[Error: ' + error + ']';
     el.removeAttribute('id');
     setChatBusy(false);
     // Errors abandon the current session — drop the saved id so a reload
-    // doesn't resume a broken/bloated session and hit the same wall.
-    currentSessionId = null;
+    // doesn't resume a broken/bloated session and hit the same wall. A reached
+    // limit breaks nothing: the conversation carries on after the reset.
+    if (!limit) currentSessionId = null;
     saveChat();
   }
 
@@ -4722,7 +4796,7 @@
     // confirm modal). Humane, plain-language copy.
     showModal("This signs the whole machine out of Claude Code, not just Gaffer. Gaffer and anything else here that uses your Claude Code login will stop working until you sign back in.", {
       title: 'Sign out of Claude Code?', confirmLabel: 'Sign out', cancelLabel: 'Cancel',
-      danger: true, dismissible: true, onConfirm: function () { sendWs({ type: 'sign_out' }); closeSettings(); }
+      danger: true, dismissible: true, onConfirm: function () { startSignOut(); closeSettings(); }
     });
   });
   // Model / variant / effort / sound controls are wired natively (makeSelect +

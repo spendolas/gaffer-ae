@@ -285,3 +285,35 @@ test('versionNotice: direction-aware copy, nothing for ok or tolerated or unknow
   assert.equal(older, 'Gaffer was tested with Claude Code 2.1.236 to 2.1.304. You are on 2.1.200, which is older. Update Claude Code if chat misbehaves.');
   [newer, older].forEach(function (m) { assert.equal(/[–—]/.test(m), false); });
 });
+
+// ── Usage limits ──
+
+const refused = (info, text) => {
+  const st = newTurnState(false);
+  if (info) observe(st, { type: 'rate_limit_event', rate_limit_info: info });
+  observe(st, { type: 'assistant', error: 'rate_limit', is_api_error_message: true });
+  observe(st, { type: 'result', subtype: 'success', is_error: true, api_error_status: 429, result: text || 'refused' });
+  return classify(st, 1, '');
+};
+
+test('a refused plan limit is limit, with its name and reset in ms', () => {
+  assert.deepEqual(refused({ status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1800000000 }),
+    { kind: 'limit', via: 'structure', limit: { type: 'five_hour', resetsAt: 1800000000000 } });
+  assert.deepEqual(refused({ status: 'rejected', rateLimitType: '<new>', resetsAt: 'x' }).limit, { type: null, resetsAt: null });
+});
+
+test('throttling without a refused limit stays api_error', () => {
+  assert.equal(refused(null, 'Too many requests').kind, 'api_error');
+  assert.equal(refused({ status: 'allowed_warning', rateLimitType: 'five_hour' }, 'Too many requests').kind, 'api_error');
+});
+
+test('a limit known only from the text is limit without details', () => {
+  assert.deepEqual(refused(null, "You've hit your weekly limit"), { kind: 'limit', via: 'text', limit: { type: null, resetsAt: null } });
+});
+
+test('a refusal followed by a successful result stays ok', () => {
+  const st = newTurnState(false);
+  observe(st, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour' } });
+  observe(st, { type: 'result', subtype: 'success', is_error: false, result: 'done' });
+  assert.equal(classify(st, 0, '').kind, 'ok');
+});

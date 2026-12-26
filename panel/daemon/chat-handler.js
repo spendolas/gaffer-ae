@@ -1123,7 +1123,8 @@ export class ChatHandler {
           // turn is still ok, but the odd exit is worth a trace.
           + (verdict.kind === 'ok' && verdict.exitCode !== undefined ? ' okDespiteExit=' + verdict.exitCode : ''));
         // Per-day failure counters (kind + text_fallback), never the text.
-        if (verdict.kind !== 'ok') telemetry.recordTurnKind(verdict.kind, verdict.via);
+        // A reached limit counts as api_error, as it did before it had a kind.
+        if (verdict.kind !== 'ok') telemetry.recordTurnKind(verdict.kind === 'limit' ? 'api_error' : verdict.kind, verdict.via);
       }
 
       // Self-heal a dead --resume: the CLI's session storage can be wiped
@@ -1159,7 +1160,7 @@ export class ChatHandler {
         // retry: the CLI's failure reaches the panel as an error, never as a
         // reply and never as an empty bubble.
         if (socket.readyState === 1) {
-          socket.send(JSON.stringify({ type: 'chat_error', error: turnUserMessage(verdict) }));
+          socket.send(JSON.stringify({ type: 'chat_error', error: turnUserMessage(verdict), limit: verdict.limit }));
         }
         if (verdict.kind === 'auth' && typeof this._onAuthError === 'function') {
           try { this._onAuthError(socket); } catch (e) { /* status re-push is best-effort */ }

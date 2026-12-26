@@ -113,6 +113,9 @@ export function lockdownProbeFailedMessage() {
 
 var KNOWN_TYPES = ['system', 'assistant', 'user', 'result', 'rate_limit_event', 'stream_event'];
 
+// The plan limits whose reset gives chat back. Any other type is unnamed.
+var LIMIT_TYPES = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet'];
+
 var MAX_CLI_TEXT = 400;
 
 export function newTurnState(resuming) {
@@ -124,6 +127,7 @@ export function newTurnState(resuming) {
     result: null,
     assistantError: null,
     assistantApiError: false,
+    limit: null,
     gafferMcp: null,
     unknownTypes: {}
   };
@@ -144,6 +148,13 @@ export function observe(st, e) {
     } else if (e.type === 'assistant') {
       if (e.error) st.assistantError = String(e.error);
       if (e.is_api_error_message === true) st.assistantApiError = true;
+    } else if (e.type === 'rate_limit_event') {
+      // The latest one wins: a retry may have gone through after a refusal.
+      var info = e.rate_limit_info;
+      st.limit = info && info.status === 'rejected' ? {
+        type: LIMIT_TYPES.indexOf(info.rateLimitType) !== -1 ? info.rateLimitType : null,
+        resetsAt: typeof info.resetsAt === 'number' && isFinite(info.resetsAt) ? info.resetsAt * 1000 : null // unix seconds
+      } : null;
     } else if (e.type === 'result') {
       st.sawResult = true;
       st.result = e;
@@ -171,7 +182,7 @@ function errText(r) {
   return out.join(' ').trim();
 }
 
-// kind: ok | stale_session | too_long | auth | model | api_error | unknown_error
+// kind: ok | stale_session | too_long | auth | model | limit | api_error | unknown_error
 // via:  structure | text | none
 // An `ok` verdict carries `exitCode` only when the process did not exit 0 (a
 // non-zero code, or null when a signal ended it), so the caller can log the
@@ -201,6 +212,12 @@ export function classify(st, exitCode, stderr) {
     return { kind: 'auth', via: 'structure' };
   }
   if (st.assistantError === 'model_not_found') return { kind: 'model', via: 'structure' };
+  // A plan limit, not plain throttling: that is a rate_limit error too, but
+  // without a refusal in the limit event.
+  if (st.assistantError === 'rate_limit' && st.limit) return { kind: 'limit', via: 'structure', limit: st.limit };
+  if (st.assistantError === 'rate_limit' && /\bhit your\b[^.]*\blimit\b|usage limit reached/i.test(errText(r))) {
+    return { kind: 'limit', via: 'text', limit: { type: null, resetsAt: null } };
+  }
 
   // 2. Text fallback, only reached on a failed turn. A hit here means the
   // structured shapes above have drifted; chat-handler logs via=text.
@@ -252,6 +269,9 @@ export function userMessage(verdict) {
       return 'Claude is not signed in. Open Gaffer settings and use Sign in, then try again.';
     case 'model':
       return 'The selected model is not available to your account. Pick another model in Gaffer settings and try again.';
+    case 'limit':
+      // The panel words this itself, with the reset time; this is the fallback.
+      return 'Your Claude usage limit is reached. You can carry on from here once it resets.';
     case 'api_error':
       cli = trimCli(verdict.text);
       return cli ? ('Claude could not finish this turn: ' + cli) : 'Claude could not finish this turn. Please try again.';
