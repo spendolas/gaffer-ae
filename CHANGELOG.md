@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.14.1 - 2027-01-01
+
+**Clearer sign-in and model errors, and a proper close button on the reloading message.**
+
+- The "Reloading Gaffer" message now has a close icon on its button. The button only ever closed the message, but it showed a reload icon.
+- Gaffer now recognises more of Claude's sign-in and model errors and tells you what to do, instead of showing Claude's raw error text. Usage limit messages work as before.
+- Two libraries inside Gaffer's background service are updated to their latest security fixes.
+
 ## v0.14.0 - 2026-12-26
 
 **See your Claude usage next to the status star, and get clear messages when you sign in, sign out or reach a limit.**
