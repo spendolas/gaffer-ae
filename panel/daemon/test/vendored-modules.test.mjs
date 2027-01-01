@@ -17,9 +17,12 @@ const EXPECT = {
   'claude-model-catalog': {
     has: ['createModelCatalog', 'catalogFromModels', 'resolveModel', 'parseOauthBlob', 'versionLabel',
       'readCredentialFromEnv', 'accountIdFromEnv'],
-    // Fetch-only: the claude -p turn classifier lives in claude-cli-contract,
-    // which Gaffer has not adopted (panel/daemon/cli-contract.js stays).
+    // Fetch-only: the claude -p turn classifier is claude-cli-contract.
     lacks: ['classify', 'observe', 'newTurnState', 'suggestableFamilies'],
+  },
+  'claude-cli-contract': {
+    has: ['newTurnState', 'observe', 'classify', 'versionDetail', 'userMessage', 'defaultCopy'],
+    lacks: ['createModelCatalog'],
   },
 };
 

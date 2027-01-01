@@ -12,7 +12,7 @@ import { newTurnState, observe, classify, userMessage, LAST_VERIFIED, NEWER_PATC
 // only the $0 failure probes (no paid success turn was re-captured).
 
 var FIX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'cli');
-var KINDS = ['ok', 'stale_session', 'too_long', 'auth', 'model', 'api_error', 'unknown_error'];
+var KINDS = ['ok', 'stale_session', 'too_long', 'auth', 'model', 'limit', 'api_error', 'unknown_error'];
 
 function loadEvents(name) {
   return readFileSync(join(FIX, name + '.jsonl'), 'utf8')
@@ -316,4 +316,27 @@ test('a refusal followed by a successful result stays ok', () => {
   observe(st, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour' } });
   observe(st, { type: 'result', subtype: 'success', is_error: false, result: 'done' });
   assert.equal(classify(st, 0, '').kind, 'ok');
+});
+
+test('a limit has fallback copy, and keeps its details for the panel', () => {
+  assert.equal(userMessage(refused({ status: 'rejected', rateLimitType: 'seven_day', resetsAt: 1800000000 })),
+    'Your Claude usage limit is reached. You can carry on from here once it resets.');
+});
+
+// ── Shared module: failures Gaffer's own copy reported as raw CLI text ──
+
+test('a failed turn that only says "Not logged in" is auth', () => {
+  const st = newTurnState(false);
+  observe(st, { type: 'result', subtype: 'success', is_error: true, result: 'Not logged in. Please run /login' });
+  const v = classify(st, 1, '');
+  assert.deepEqual(v, { kind: 'auth', via: 'text' });
+  assert.equal(userMessage(v), 'Claude is not signed in. Open Gaffer settings and use Sign in, then try again.');
+});
+
+test('the unrecognized_model stderr tag on a failed turn is model', () => {
+  const st = newTurnState(false);
+  observe(st, { type: 'result', subtype: 'success', is_error: true, result: 'bad' });
+  const v = classify(st, 1, '[claude-code:unrecognized_model] nope');
+  assert.deepEqual(v, { kind: 'model', via: 'structure' });
+  assert.equal(userMessage(v), 'The selected model is not available to your account. Pick another model in Gaffer settings and try again.');
 });

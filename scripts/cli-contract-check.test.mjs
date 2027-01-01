@@ -238,7 +238,7 @@ test('end to end: a conforming fake claude passes with exit 0 and prints the ver
   ['noflag', /missing --verbose/],
   ['noversion', /--version prints x\.y\.z/],
   ['resumetext', /stale_session via structure: kind=stale_session via=text/],
-  ['noauth', /classifies auth via structure: kind=api_error/],
+  ['noauth', /FAIL signed-out turn classifies auth via structure: kind=auth via=text/],
 ].forEach(function (row) {
   test('end to end: fake claude with ' + row[0] + ' drift fails with exit 1 and names it', { skip: !canExecFake }, async () => {
     var dir = tmpDir('gaffer-cc-fake-');

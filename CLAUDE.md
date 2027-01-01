@@ -70,7 +70,7 @@ gaffer/
 │   │   ├── update.sh, update.ps1  # One-click update from the latest GitHub release asset: verifies it against SHA256SUMS.txt first, then stages the runtime when pins change (no npm)
 │   │   ├── stop-daemon.ps1        # Stops whatever listens on :9823 (Windows)
 │   │   ├── tools/                 # One file per typed MCP tool (24) + figma-translator.js helper
-│   │   ├── vendor/                # Vendored shared modules (claude-model-catalog: live model discovery); bundled, never shipped as files
+│   │   ├── vendor/                # Vendored shared modules (claude-model-catalog: live model discovery, claude-cli-contract: turn outcomes); bundled, never shipped as files
 │   │   ├── runtime/               # Pinned Node binary + VERSION/VERIFIED stamps (installed, never checked in)
 │   │   └── daemon.mjs             # esbuild bundle (built by CI or build.sh, never checked in)
 │   └── prompts/gaffer.md      # System prompt for the panel chat agent
@@ -181,7 +181,7 @@ Rules every change must keep true. Most are pinned by tests that fail when one i
 
 Daemon: `@modelcontextprotocol/sdk`, `ws`, `zod`. Express comes transitively via MCP SDK. Daemon is ESM (`"type": "module"`); the build bundles it into one ESM file, `daemon.mjs` (with a `createRequire` banner for the CommonJS dependencies), which the pinned Node 24 runtime runs. Bundled licenses must stay in the `third-party-notices.mjs` allowlist (MIT, ISC, BSD, Apache-2.0, 0BSD).
 
-**Vendored shared modules** (`panel/daemon/vendor/<name>/`, currently `claude-model-catalog` = live model discovery, repo `spendolas/claude-model-catalog`): each directory is a byte-identical copy that the module's own `scripts/vendor.mjs` wrote, stamped with `VENDORED_FROM.json`. Rule: change the module in its own repo (run its tests, commit), then `npm run sync-vendor` in `panel/daemon` and commit the vendor dir (the sync sets the `LICENSE` copyright line to the account name, the one intended difference). Never edit the vendored copy: `test/vendored-modules.test.mjs` fails on drift whenever the module repo is on disk (`scripts/vendor-sources.mjs` finds it next to the `AE Tools` folder or via `$CLAUDE_MODEL_CATALOG_DIR`). The bundle includes it; `package-release.sh` never ships the directory.
+**Vendored shared modules** (`panel/daemon/vendor/<name>/`, currently `claude-model-catalog` = live model discovery, repo `spendolas/claude-model-catalog`, and `claude-cli-contract` = how a `claude -p` turn ended, repo `spendolas/claude-cli-contract`; `cli-contract.js` wraps the latter with Gaffer's tested version range, panel copy and lockdown flag check): each directory is a byte-identical copy that the module's own `scripts/vendor.mjs` wrote, stamped with `VENDORED_FROM.json`. Rule: change the module in its own repo (run its tests, commit), then `npm run sync-vendor` in `panel/daemon` and commit the vendor dir (the sync sets the `LICENSE` copyright line to the account name, the one intended difference). Never edit the vendored copy: `test/vendored-modules.test.mjs` fails on drift whenever the module repo is on disk (`scripts/vendor-sources.mjs` finds it next to the `AE Tools` folder or via `$CLAUDE_MODEL_CATALOG_DIR` / `$CLAUDE_CLI_CONTRACT_DIR`). The bundle includes it; `package-release.sh` never ships the directory.
 
 ## CEP Development Notes
 

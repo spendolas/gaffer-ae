@@ -19,6 +19,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const MODULES = [
   { name: 'claude-model-catalog', env: 'CLAUDE_MODEL_CATALOG_DIR' }, // model discovery (fetch-only)
+  { name: 'claude-cli-contract', env: 'CLAUDE_CLI_CONTRACT_DIR' }, // how a claude -p turn ended
 ];
 
 // The license text with the copyright holder replaced by the account name.
