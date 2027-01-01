@@ -1395,8 +1395,8 @@
       if (msg.type === 'daemon_reloading') {
         // Dev auto-reload: the daemon is stepping aside for updated code; the
         // onclose handler relaunches it and we reconnect. Surfaced as a neutral
-        // toast (refresh action icon) rather than a chat notice.
-        showToast('neutral', msg.message || 'Reloading Gaffer for updated code…', { actionIcon: 'refresh', actionTitle: 'Reloading' });
+        // toast rather than a chat notice.
+        showToast('neutral', msg.message || 'Reloading Gaffer for updated code…');
         return;
       }
       if (msg.type === 'models') {
