@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.14.1 - 2027-01-01
+## v0.14.1 - 2027-01-02
 
 **Clearer sign-in and model errors, and a proper close button on the reloading message.**
 
